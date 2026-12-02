@@ -5,11 +5,11 @@
 #include <ctime>
 #include <string_view>
 
-namespace bear::device::coinbase {
+namespace bear::device {
 
-// Coinbase Exchange reports its last trade as an ISO 8601 UTC timestamp, including subsecond precision.
+// A provider can include fractional seconds in an ISO 8601 UTC timestamp.
 // The firmware runs in UTC and the market model tracks whole seconds.
-inline Timestamp tradeTime(std::string_view text) {
+inline Timestamp parseIsoUtc(std::string_view text) {
     if (text.size() < 20 || text[4] != '-' || text[7] != '-' ||
         text[10] != 'T' || text[13] != ':' || text[16] != ':' ||
         text.back() != 'Z') return 0;
@@ -46,4 +46,4 @@ inline Timestamp tradeTime(std::string_view text) {
     return utc > 0 ? static_cast<Timestamp>(utc) : 0;
 }
 
-}  // namespace bear::device::coinbase
+}  // namespace bear::device

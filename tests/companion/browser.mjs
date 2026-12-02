@@ -258,9 +258,13 @@ async function verifyAP(page, source) {
     assert.equal(await page.evaluate("byId('overview').scrollHeight > byId('overview').clientHeight"), true);
     assert.equal(await page.evaluate("document.documentElement.style.getPropertyValue('--up')"), "#fff1c2");
 
+    await page.evaluate("byId('chart-style').value = 'candles'; byId('time-zone').value = 'Europe/Zurich'");
     await page.evaluate("byId('clear-eodhd').click(); byId('settings').requestSubmit()");
     await page.wait("byId('message').textContent === 'Saved settings to the watch.'");
     assert.equal(posted.config.defaultRange, "1Y");
+    assert.equal(posted.config.chartStyle, "candles");
+    assert.equal(posted.config.timeZone, "Europe/Zurich");
+    assert.equal(posted.config.autoTimeZone, false);
     assert.equal(posted.config.fields.absoluteChange, true);
     assert.deepEqual(posted.config.wifi, {ssid: fixture.wifi.ssid});
     assert.deepEqual(posted.config.credentials, {clearEodhd: true});

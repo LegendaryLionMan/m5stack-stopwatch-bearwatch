@@ -38,7 +38,7 @@ try {
     }
     New-Item -ItemType Directory -Force -Path $golden | Out-Null
     $shots = @(Get-ChildItem -LiteralPath $runA -Filter "*.bmp")
-    if ($shots.Count -ne 9) { throw "Expected nine screenshots, found $($shots.Count)" }
+    if ($shots.Count -ne 10) { throw "Expected ten screenshots, found $($shots.Count)" }
     foreach ($bmp in $shots) {
         $second = Join-Path $runB $bmp.Name
         if ((Get-FileHash -LiteralPath $bmp.FullName).Hash -ne (Get-FileHash -LiteralPath $second).Hash) {
@@ -54,7 +54,7 @@ try {
             throw "Screenshot differs from reference $($bmp.Name)"
         }
     }
-    Write-Output "Native checks and nine deterministic screenshots passed."
+    Write-Output "Native checks and ten deterministic screenshots passed."
 } finally {
     Pop-Location
 }

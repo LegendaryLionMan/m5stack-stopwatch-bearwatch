@@ -68,3 +68,7 @@ The ESP32 started and stopped setup mode, and a Windows active Wi-Fi scan saw it
 The production build saved the Casio Wi-Fi settings and fetched BTC/USD and ETH/USD directly from Coinbase. The newest quotes were 11 and 3 seconds old in two consecutive snapshots, with provider timestamps 315 seconds apart. The same Wi-Fi and watchlist persisted across the QA and production flashes. The live run covered crypto.
 
 Removing the saved Wi-Fi settings made production report offline. After restoring them, the same boot received two quotes with a newer provider timestamp in 18.3 seconds. One earlier USB settings acknowledgment timed out. The repeat verified the saved Wi-Fi state after both writes and completed successfully. The watch was left running the production build.
+
+## Expanded chart and local-time checks
+
+The native simulator sent real LVGL pointer events to each range chip, including the first tap from dim standby, and to the line/candlestick selector. Native checks also passed Zurich standard and daylight time, market fixtures, and two pixel-identical runs of ten screenshots. The companion browser suite passed both simulated transports and verified manual Zurich and candlestick settings in the save payload. The firmware trust roots validated the Alpaca HTTPS hostname. A credentialed stock response remains unverified.

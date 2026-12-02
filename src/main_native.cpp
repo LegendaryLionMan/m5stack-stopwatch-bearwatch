@@ -3,6 +3,7 @@
 #include <lvgl.h>
 
 #include "app/watch.h"
+#include "app/display_time.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -84,6 +85,10 @@ int scenarios(const char* path) {
     ok &= shot("08-offline.bmp");
     frame(nowMs + 20001);
     ok &= shot("09-dim.bmp");
+    app->setConnection(true);
+    app->activity(nowMs);
+    app->touch(bear::ui::Action::ToggleChart, 0, nowMs);
+    ok &= shot("10-candles.bmp");
     return ok ? 0 : 1;
 }
 
@@ -97,7 +102,38 @@ int verify() {
     frame(600);
     check(app->selectedAsset() == app->order().front() && !app->ticker(),
           "starts on first Chart");
-    app->touch(bear::ui::Action::SelectRange, 2, nowMs);
+    lv_indev_data_t scripted{};
+    auto* input = lv_indev_create();
+    lv_indev_set_type(input, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_display(input, panel);
+    lv_indev_set_user_data(input, &scripted);
+    lv_indev_set_read_cb(input, [](lv_indev_t* device, lv_indev_data_t* data) {
+        *data = *static_cast<lv_indev_data_t*>(lv_indev_get_user_data(device));
+    });
+    const auto tap = [&](int x, int y) {
+        scripted.point = {x, y};
+        scripted.state = LV_INDEV_STATE_PRESSED;
+        lv_indev_read(input);
+        scripted.state = LV_INDEV_STATE_RELEASED;
+        lv_indev_read(input);
+        frame(nowMs + 25);
+    };
+    for (const int range : {1, 3, 0, 2}) {
+        tap(130 + 69 * range, 403);
+        check(static_cast<int>(app->selectedRange()) == range, "real pointer selects range chip");
+    }
+    tap(100, 61);
+    check(app->candleChart(), "real pointer switches to candlesticks");
+    tap(100, 61);
+    check(!app->candleChart(), "real pointer switches back to line");
+    frame(nowMs + 20001);
+    tap(268, 403);
+    check(!app->dimmed() && app->selectedRange() == bear::HistoryRange::ThreeMonths,
+          "one range tap wakes and selects from dim standby");
+    lv_indev_delete(input);
+    check(bear::displayTime(1796212800, "Europe/Zurich", "%H:%M", true) == "13:00 CET" &&
+          bear::displayTime(1785585600, "Europe/Zurich", "%H:%M", true) == "14:00 CEST",
+          "Zurich display time follows daylight saving");
     app->right(nowMs);
     check(app->selectedAsset() == app->order()[1] &&
           app->selectedRange() == bear::HistoryRange::ThreeMonths, "Right preserves range");
@@ -106,7 +142,7 @@ int verify() {
     check(app->ticker() && app->top() == 1, "ticker scrolls one row");
     app->touch(bear::ui::Action::SelectAsset, 1, nowMs);
     check(!app->ticker() && app->selectedAsset() == app->order()[2], "row tap opens Chart");
-    frame(21000);
+    frame(nowMs + 21000);
     check(app->dimmed(), "dims after inactivity");
     app->left(nowMs);
     check(!app->dimmed() && !app->ticker(), "dim wake consumes button");

@@ -49,3 +49,11 @@ The movement alarm covers a rise or fall of the configured magnitude. The thresh
 - Hold **right** for 1.5 seconds to enter or leave setup.
 
 The companion opens on **Quick Reference Card**. The numbered Chart, Ticker, and Alert Replay images explain each screen element. Select **Print reference** for the one-page A4 guide, or choose **Configure Watch** to connect.
+
+### Chart and local time
+
+Tap **Line** or **Candles** above the chart to switch styles, or set the style in the companion. A single tap on a range also works from dim standby. The chart shows local time ticks and high and low prices. Candles show the open, high, low, and close for each visible interval, with nearby bars combined when the screen is dense.
+
+Select a time zone under **Configure Watch** or use the browser’s time zone when saving over USB or setup Wi-Fi. The watch stores the selected zone and applies its daylight-saving rules offline. Automatic setup reads the phone or computer’s system zone and leaves unsupported zones for manual selection. The watch uses UTC internally for quote age and alarms.
+
+For U.S. stock quotes, save both market-data credentials from an [Alpaca Basic paper account](https://docs.alpaca.markets/us/docs/paper-trading). The watch uses IEX prices. For DAX and the supported Frankfurt entries, an EODHD key supplies daily closes and charts. See [Data](DATA.md) for feed coverage and limits.

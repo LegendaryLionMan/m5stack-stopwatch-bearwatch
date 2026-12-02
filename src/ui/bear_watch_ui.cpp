@@ -1,5 +1,6 @@
 #include "ui/bear_watch_ui.hpp"
 #include "ui/bear_mark.h"
+#include "app/display_time.h"
 
 #include <lvgl.h>
 
@@ -17,7 +18,15 @@ namespace {
 
 constexpr int kSize = 468;
 constexpr int kChartWidth = 356;
-constexpr int kChartHeight = 107;
+constexpr int kChartHeight = 214;
+constexpr int kChartX = 56;
+constexpr int kChartY = 146;
+constexpr int kRangeX = 98;
+constexpr int kRangeY = 382;
+constexpr int kRangeStep = 69;
+constexpr int kRangeWidth = 65;
+constexpr int kRangeHeight = 42;
+constexpr size_t kTicks = 5;
 constexpr int kPlotInset = 13;
 constexpr int kTickerTop = 124;
 constexpr int kTickerStep = 78;
@@ -77,9 +86,13 @@ struct Sample {
     int32_t x;
     int32_t y;
     int32_t index;
+    int32_t open = -1;
+    int32_t high = -1;
+    int32_t low = -1;
 
     bool operator==(const Sample &other) const {
-        return x == other.x && y == other.y && index == other.index;
+        return x == other.x && y == other.y && index == other.index &&
+               open == other.open && high == other.high && low == other.low;
     }
 };
 
@@ -93,6 +106,9 @@ struct Plot {
     uint32_t color = kAccent;
     bool replay = false;
     bool dimmed = false;
+    bool candles = false;
+    Palette palette;
+
 };
 
 struct TickerObjects {
@@ -115,6 +131,12 @@ struct Views {
     lv_obj_t *brandDash = nullptr;
     lv_obj_t *chartSymbol = nullptr;
     lv_obj_t *chartName = nullptr;
+    lv_obj_t *chartType = nullptr;
+    lv_obj_t *high = nullptr;
+    lv_obj_t *low = nullptr;
+    lv_obj_t *highDot = nullptr;
+    lv_obj_t *lowDot = nullptr;
+    std::array<lv_obj_t *, kTicks> tickLabels{};
     lv_obj_t *price = nullptr;
     lv_obj_t *change = nullptr;
     lv_obj_t *plot = nullptr;
@@ -255,6 +277,7 @@ lv_obj_t *label(lv_obj_t *parent, int x, int y, int width, const lv_font_t *font
     lv_obj_set_style_text_font(object, font, LV_PART_MAIN);
     lv_obj_set_style_text_align(object, align, LV_PART_MAIN);
     setInk(object, rgb);
+    lv_obj_remove_flag(object, LV_OBJ_FLAG_CLICKABLE);
     lv_label_set_long_mode(object, LV_LABEL_LONG_DOT);
     lv_label_set_text(object, "");
     return object;
@@ -309,6 +332,9 @@ public:
         if (contains(point.timestamp)) addPrice(point.price);
     }
 
+    int64_t start() const { return start_; }
+    int64_t finish() const { return finish_; }
+
     void addPrice(double price) {
         low_ = std::min(low_, price);
         high_ = std::max(high_, price);
@@ -343,14 +369,31 @@ private:
 };
 
 void project(Plot &plot, const Domain &domain, const Point *points, std::size_t count,
-             int inset, int width, int height) {
+             int inset, int width, int height, bool candles = false) {
     plot.projected.clear();
     if (!points) return;
+    const auto ordinate = [&](const Point &point, double price) {
+        return domain.position({point.timestamp, price}, inset, width, height, -1).y;
+    };
     for (std::size_t index = 0; index < count; ++index) {
         const Point &point = points[index];
         if (!goodPoint(point) || !domain.contains(point.timestamp)) continue;
-        plot.projected.push_back(domain.position(point, inset, width, height,
-                                                  static_cast<int32_t>(index)));
+        auto sample = domain.position(point, inset, width, height, static_cast<int32_t>(index));
+        if (candles && point.open > 0 && point.high > 0 && point.low > 0) {
+            sample.open = ordinate(point, point.open);
+            sample.high = ordinate(point, point.high);
+            sample.low = ordinate(point, point.low);
+            sample.x = inset + (sample.x - inset) / 3 * 3;
+            if (!plot.projected.empty() && plot.projected.back().x == sample.x) {
+                auto& previous = plot.projected.back();
+                previous.y = sample.y;
+                previous.index = sample.index;
+                previous.high = std::min(previous.high, sample.high);
+                previous.low = std::max(previous.low, sample.low);
+                continue;
+            }
+        }
+        plot.projected.push_back(sample);
     }
 }
 
@@ -392,14 +435,23 @@ void plotEvent(lv_event_t *event) {
         }
     }
 
-    for (std::size_t i = 1; i < plot.samples.size(); ++i) {
+    if (plot.candles) {
+        for (const auto& sample : plot.samples) {
+            if (sample.open < 0) continue;
+            const auto color = dimColor(sample.y <= sample.open ? plot.palette.up : plot.palette.down, plot.dimmed);
+            const int at = x + sample.x;
+            drawLine(layer, at, y + sample.high, at, y + sample.low, color);
+            drawBox(layer, at - 1, y + std::min(sample.open, sample.y), 3,
+                    std::max(2, std::abs(sample.y - sample.open) + 1), 0, color);
+        }
+    } else for (std::size_t i = 1; i < plot.samples.size(); ++i) {
         const auto &from = plot.samples[i - 1];
         const auto &to = plot.samples[i];
         if (from.x == to.x && from.y == to.y) continue;
         drawLine(layer, x + from.x, y + from.y, x + to.x, y + to.y, trace,
                  mainChart ? 3 : 2);
     }
-    if (plot.samples.size() == 1) {
+    if (!plot.candles && plot.samples.size() == 1) {
         const Sample &only = plot.samples.front();
         drawBox(layer, x + only.x - 2, y + only.y - 2, 5, 5, 3, trace);
     }
@@ -439,22 +491,110 @@ void updatePlot(lv_obj_t *object, Plot &plot, uint32_t color, bool dimmed, int c
     lv_obj_invalidate(object);
 }
 
+int daysInMonth(int year, int month) {
+    constexpr int lengths[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const bool leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    return lengths[month] + (month == 1 && leap);
+}
+
+void chartScale(const Frame& frame, const Domain& domain, bool hasData) {
+    constexpr int64_t hour = 3600;
+    constexpr int64_t day = 24 * hour;
+    const auto start = domain.start();
+    const auto finish = domain.finish();
+    size_t used = 0;
+    if (hasData && finish > start) {
+        const auto localStart = start + displayOffset(start, frame.timeZone);
+        const auto civil = displayCalendar(start, frame.timeZone);
+        const int64_t span = finish - start;
+        int64_t step = 0;
+        int64_t next = 0;
+        int month = civil.tm_mon;
+        int year = civil.tm_year + 1900;
+        const char* format;
+        if (frame.selectedRange == 3) {
+            next = (localStart / day - civil.tm_mday + 1) * day;
+            format = "%b";
+        } else {
+            step = frame.selectedRange == 0 ? (span > 18 * hour ? 360 : span > 8 * hour ? 180 : span > 4 * hour ? 120 : span > hour ? 60 : 15) * 60
+                 : frame.selectedRange == 1 ? (span > 5 * day ? 2 : 1) * day
+                 : 21 * day;
+            const int64_t origin = frame.selectedRange == 2 ? 4 * day : 0;
+            next = origin + ((localStart - origin) / step) * step;
+            format = frame.selectedRange == 0 ? "%H:%M" : frame.selectedRange == 1 ? "%a %d" : "%d %b";
+        }
+        for (int j = 0; j < 10 && used < kTicks; ++j) {
+            auto tick = next - displayOffset(next, frame.timeZone);
+            tick = next - displayOffset(tick, frame.timeZone);
+            if (tick > finish) break;
+            if (tick >= start) {
+                const int at = kChartX + domain.position({tick, 0}, kPlotInset, kChartWidth, kChartHeight, -1).x;
+                setText(g.tickLabels[used], displayTime(tick, frame.timeZone, format).c_str());
+                lv_obj_set_x(g.tickLabels[used], std::clamp(at - 30, kChartX, kChartX + kChartWidth - 60));
+                setInk(g.tickLabels[used], dimColor(kSecondary, frame.dimmed));
+                show(g.tickLabels[used++], true);
+            }
+            if (step) next += step;
+            else for (int i = 0; i < 3; ++i) {
+                next += daysInMonth(year, month) * day;
+                if (++month == 12) { month = 0; ++year; }
+            }
+        }
+    }
+    while (used < kTicks) show(g.tickLabels[used++], false);
+}
+
+void markExtreme(lv_obj_t* label, lv_obj_t* dot, const Point& point, const Domain& domain, bool high, bool dimmed) {
+    const auto at = domain.position(point, kPlotInset, kChartWidth, kChartHeight, -1);
+    char value[28];
+    std::snprintf(value, sizeof(value), "%s %.*f", high ? "H" : "L", point.price < 0.01 ? 5 : 2, point.price);
+    setText(label, value);
+    const int labelWidth = 110;
+    const int labelX = std::clamp(at.x - labelWidth / 2, 2, kChartWidth - labelWidth - 2);
+    const int labelY = high ? at.y - 14 : at.y + 3;
+    lv_obj_set_pos(label, labelX, std::clamp(labelY, 1, kChartHeight - 16));
+    setInk(label, dimColor(kInk, dimmed));
+    lv_obj_set_pos(dot, at.x - 2, at.y - 2);
+    setBackground(dot, dimColor(kInk, dimmed));
+    show(dot, true);
+    show(label, true);
+}
+
 void updateChartPlot(const Frame &frame) {
     Domain domain(frame.spanStart, frame.spanEnd);
-    if (frame.points) {
-        for (std::size_t i = 0; i < frame.pointCount; ++i) domain.add(frame.points[i]);
+    const bool candles = frame.candles && !frame.replay;
+    Point high{}, low{};
+    for (std::size_t i = 0; frame.points && i < frame.pointCount; ++i) {
+        const auto& point = frame.points[i];
+        if (!goodPoint(point) || !domain.contains(point.timestamp)) continue;
+        domain.add(point);
+        const double upper = candles && point.high > 0 ? point.high : point.price;
+        const double lower = candles && point.low > 0 ? point.low : point.price;
+        if (high.timestamp == 0 || upper > high.price) high = {point.timestamp, upper};
+        if (low.timestamp == 0 || lower < low.price) low = {point.timestamp, lower};
     }
+    if (high.timestamp) domain.addPrice(high.price);
+    if (low.timestamp) domain.addPrice(low.price);
     const bool replay = frame.replay && goodPoint(frame.replayFrom) && goodPoint(frame.replayTo) &&
         domain.contains(frame.replayFrom.timestamp) && domain.contains(frame.replayTo.timestamp);
     if (replay) {
         domain.add(frame.replayFrom);
         domain.add(frame.replayTo);
     }
-    const bool priorClose = frame.hasPriorClose && std::isfinite(frame.priorClose) &&
-        frame.priorClose > 0;
-    if (priorClose) domain.addPrice(frame.priorClose);
+    const bool priorClose = frame.hasPriorClose && high.timestamp &&
+                            frame.priorClose >= low.price && frame.priorClose <= high.price;
 
-    project(g.chartPlot, domain, frame.points, frame.pointCount, kPlotInset, kChartWidth, kChartHeight);
+    if (g.chartPlot.candles != candles || g.chartPlot.palette.up != frame.palette.up ||
+        g.chartPlot.palette.down != frame.palette.down) lv_obj_invalidate(g.plot);
+    g.chartPlot.candles = candles;
+    g.chartPlot.palette = frame.palette;
+    project(g.chartPlot, domain, frame.points, frame.pointCount, kPlotInset, kChartWidth, kChartHeight, candles);
+    const bool showExtrema = !frame.replay && frame.cursor < 0 && high.timestamp > 0;
+    if (showExtrema) markExtreme(g.high, g.highDot, high, domain, true, frame.dimmed);
+    else { show(g.high, false); show(g.highDot, false); }
+    if (showExtrema && high.price != low.price) markExtreme(g.low, g.lowDot, low, domain, false, frame.dimmed);
+    else { show(g.low, false); show(g.lowDot, false); }
+    chartScale(frame, domain, high.timestamp > 0);
     const auto toPosition = [&](const Point &point) {
         return domain.position(point, kPlotInset, kChartWidth, kChartHeight, -1);
     };
@@ -571,30 +711,43 @@ void rangeEvent(lv_event_t *event) {
 
 void buildChart(lv_obj_t *root) {
     g.chart = box(root, 0, 0, kSize, kSize);
-    g.chartSymbol = label(g.chart, 133, 87, 202, kTickerFont, kInk, LV_TEXT_ALIGN_CENTER);
-    g.chartName = label(g.chart, 74, 116, 320, kSmallFont, kSecondary, LV_TEXT_ALIGN_CENTER);
-    g.price = label(g.chart, 62, 142, 344, kPriceFont, kInk, LV_TEXT_ALIGN_CENTER);
-    g.change = label(g.chart, 53, 203, 362, kChangeFont, kSecondary, LV_TEXT_ALIGN_CENTER);
-    g.plot = box(g.chart, 56, 236, kChartWidth, kChartHeight);
+    g.chartSymbol = label(g.chart, 69, 79, 162, kTickerFont, kInk);
+    g.chartName = label(g.chart, 69, 109, 160, kMicroFont, kSecondary);
+    g.price = label(g.chart, 221, 76, 175, kTitleFont, kInk, LV_TEXT_ALIGN_RIGHT);
+    g.change = label(g.chart, 228, 112, 168, kSmallFont, kSecondary, LV_TEXT_ALIGN_RIGHT);
+    auto* type = box(g.chart, 64, 48, 86, 27);
+    solid(type, kPanel, 12);
+    lv_obj_add_flag(type, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_ext_click_area(type, 4);
+    lv_obj_add_event_cb(type, [](lv_event_t*) { sendAction(Action::ToggleChart); }, LV_EVENT_CLICKED, nullptr);
+    g.chartType = label(type, 0, 6, 86, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.plot = box(g.chart, kChartX, kChartY, kChartWidth, kChartHeight);
     solid(g.plot, kPanel, 15);
     lv_obj_add_flag(g.plot, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(g.plot, LV_OBJ_FLAG_PRESS_LOCK);
     lv_obj_add_event_cb(g.plot, plotEvent, LV_EVENT_DRAW_MAIN, &g.chartPlot);
     lv_obj_add_event_cb(g.plot, chartInput, LV_EVENT_ALL, nullptr);
-    g.empty = label(g.plot, 20, 43, kChartWidth - 40, kSmallFont, kSecondary, LV_TEXT_ALIGN_CENTER);
-    g.cursor = label(g.chart, 54, 344, 360, kMicroFont, kAccent, LV_TEXT_ALIGN_CENTER);
-    g.replayPrices = label(g.chart, 54, 360, 360, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
-    g.chartFooter = label(g.chart, 102, 422, 264, kSmallFont, kSecondary, LV_TEXT_ALIGN_CENTER);
-    g.chartStatus = label(g.chart, 126, 441, 216, kMicroFont, kQuiet, LV_TEXT_ALIGN_CENTER);
+    g.empty = label(g.plot, 20, 98, kChartWidth - 40, kSmallFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.highDot = box(g.plot, 0, 0, 5, 5);
+    g.lowDot = box(g.plot, 0, 0, 5, 5);
+    solid(g.highDot, kInk, 3);
+    solid(g.lowDot, kInk, 3);
+    g.high = label(g.plot, 0, 0, 110, kMicroFont, kInk, LV_TEXT_ALIGN_CENTER);
+    g.low = label(g.plot, 0, 0, 110, kMicroFont, kInk, LV_TEXT_ALIGN_CENTER);
+    for (auto*& tick : g.tickLabels) tick = label(g.chart, 0, 363, 60, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.cursor = label(g.plot, 8, 3, kChartWidth - 16, kMicroFont, kAccent, LV_TEXT_ALIGN_CENTER);
+    g.replayPrices = label(g.plot, 8, 19, kChartWidth - 16, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.chartFooter = label(g.chart, 104, 424, 260, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.chartStatus = label(g.chart, 104, 438, 260, kMicroFont, kQuiet, LV_TEXT_ALIGN_CENTER);
 
     static std::array<int32_t, 4> ids = {0, 1, 2, 3};
     for (std::size_t i = 0; i < kRanges.size(); ++i) {
-        g.chip[i] = box(g.chart, 92 + 73 * static_cast<int>(i), 375, 65, 37);
-        solid(g.chip[i], kPanel, 18);
+        g.chip[i] = box(g.chart, kRangeX + kRangeStep * static_cast<int>(i), kRangeY, kRangeWidth, kRangeHeight);
+        solid(g.chip[i], kPanel, 17);
         lv_obj_add_flag(g.chip[i], LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(g.chip[i], rangeEvent, LV_EVENT_SHORT_CLICKED,
-                            &ids[i]);
-        g.chipText[i] = label(g.chip[i], 0, 8, 65, kSmallFont, kInk, LV_TEXT_ALIGN_CENTER);
+        lv_obj_set_ext_click_area(g.chip[i], 2);
+        lv_obj_add_event_cb(g.chip[i], rangeEvent, LV_EVENT_CLICKED, &ids[i]);
+        g.chipText[i] = label(g.chip[i], 0, 11, kRangeWidth, kSmallFont, kInk, LV_TEXT_ALIGN_CENTER);
         setText(g.chipText[i], kRanges[i]);
     }
 }
@@ -626,7 +779,9 @@ void buildTicker(lv_obj_t *root) {
 void renderChart(const Frame &frame) {
     setText(g.chartSymbol, frame.symbol);
     setText(g.chartName, frame.name);
-    setFittedText(g.price, frame.price, 344, kPriceFont, kTitleFont, kTickerFont);
+    setFittedText(g.price, frame.price, 175, kTitleFont, kTickerFont, kChangeFont);
+    setText(g.chartType, frame.candles ? "Candles" : "Line");
+    setInk(g.chartType, dimColor(kSecondary, frame.dimmed));
     setText(g.change, frame.change);
     setInk(g.chartSymbol, dimColor(kInk, frame.dimmed));
     setInk(g.chartName, dimColor(kSecondary, frame.dimmed));
@@ -733,10 +888,10 @@ void init(ActionHandler handler) {
     buildTicker(root);
 
     g.clock = label(root, 138, 38, 192, kSmallFont, kInk, LV_TEXT_ALIGN_CENTER);
-    g.heading = label(root, 138, 62, 192, kMicroFont, kAccent, LV_TEXT_ALIGN_CENTER);
+    g.heading = label(root, 151, 59, 166, kMicroFont, kAccent, LV_TEXT_ALIGN_CENTER);
     lv_obj_set_style_text_letter_space(g.heading, 2, LV_PART_MAIN);
     setText(g.heading, "BEAR WATCH");
-    g.brandDash = box(root, 218, 82, 32, 2);
+    g.brandDash = box(root, 222, 78, 24, 1);
     solid(g.brandDash, kAccent, 1);
 
     show(g.chart, false);
@@ -758,8 +913,8 @@ void render(const Frame &frame) {
     show(g.chart, frame.screen == Screen::Chart);
     show(g.ticker, frame.screen == Screen::Ticker);
     show(g.clock, frame.screen != Screen::Boot);
-    show(g.heading, frame.screen == Screen::Chart);
-    show(g.brandDash, frame.screen == Screen::Chart);
+    show(g.heading, frame.screen == Screen::Chart && frame.replay);
+    show(g.brandDash, frame.screen == Screen::Chart && frame.replay);
 
     setText(g.heading, frame.replay ? "ALERT REPLAY" : "BEAR WATCH");
     setText(g.clock, frame.clock);

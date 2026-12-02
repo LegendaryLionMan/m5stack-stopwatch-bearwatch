@@ -1,4 +1,5 @@
 #include "app/settings.h"
+#include "app/display_time.h"
 
 #include <algorithm>
 #include <cmath>
@@ -155,6 +156,13 @@ bool applySettings(JsonObjectConst patch, const Config& current, Config& output,
         next.windowMinutes = alarm["windowMinutes"].as<unsigned>();
         if (next.windowMinutes < 10 || next.windowMinutes > 60) return invalid("invalid_window");
     }
+    if (!text(patch, "chartStyle", 8, next.chartStyle) ||
+        (next.chartStyle != "line" && next.chartStyle != "candles"))
+        return invalid("invalid_chart_style");
+    if (!text(patch, "timeZone", 40, next.timeZone) || !validTimeZone(next.timeZone) ||
+        !flag(patch, "autoTimeZone", next.autoTimeZone))
+        return invalid("invalid_time_zone");
+
     const auto wifi = patch["wifi"].as<JsonObjectConst>();
     if (!text(wifi, "ssid", 32, next.ssid)) return invalid("invalid_ssid");
     if (next.ssid != current.ssid) next.password.clear();
@@ -162,7 +170,9 @@ bool applySettings(JsonObjectConst patch, const Config& current, Config& output,
         return invalid("invalid_wifi_password");
     const auto keys = patch["credentials"].as<JsonObjectConst>();
     if (!secret(keys, "twelveData", "clearTwelveData", 128, next.twelveData, fromStorage) ||
-        !secret(keys, "eodhd", "clearEodhd", 128, next.eodhd, fromStorage))
+        !secret(keys, "eodhd", "clearEodhd", 128, next.eodhd, fromStorage) ||
+        !secret(keys, "alpacaKey", "clearAlpacaKey", 128, next.alpacaKey, fromStorage) ||
+        !secret(keys, "alpacaSecret", "clearAlpacaSecret", 128, next.alpacaSecret, fromStorage))
         return invalid("invalid_provider_key");
     const auto safeKey = [](const std::string& key) {
         return std::all_of(key.begin(), key.end(), [](char c) {
@@ -170,7 +180,8 @@ bool applySettings(JsonObjectConst patch, const Config& current, Config& output,
                    (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.';
         });
     };
-    if (!safeKey(next.twelveData) || !safeKey(next.eodhd)) return invalid("invalid_provider_key");
+    if (!safeKey(next.twelveData) || !safeKey(next.eodhd) ||
+        !safeKey(next.alpacaKey) || !safeKey(next.alpacaSecret)) return invalid("invalid_provider_key");
     output = std::move(next);
     return true;
 }
@@ -184,6 +195,9 @@ void encodeSettings(JsonObject target, const Config& config, bool includeSecrets
         row["venue"] = item.venue;
     }
     target["defaultRange"] = rangeName(config.defaultRange);
+    target["chartStyle"] = config.chartStyle;
+    target["timeZone"] = config.timeZone;
+    target["autoTimeZone"] = config.autoTimeZone;
     target["palette"] = config.palette;
     char hex[8];
     std::snprintf(hex, sizeof(hex), "#%06lX", static_cast<unsigned long>(config.upColor));
@@ -200,10 +214,14 @@ void encodeSettings(JsonObject target, const Config& config, bool includeSecrets
     auto keys = target["credentials"].to<JsonObject>();
     keys["twelveDataSet"] = !config.twelveData.empty();
     keys["eodhdSet"] = !config.eodhd.empty();
+    keys["alpacaKeySet"] = !config.alpacaKey.empty();
+    keys["alpacaSecretSet"] = !config.alpacaSecret.empty();
     if (includeSecrets) {
         wifi["password"] = config.password;
         keys["twelveData"] = config.twelveData;
         keys["eodhd"] = config.eodhd;
+        keys["alpacaKey"] = config.alpacaKey;
+        keys["alpacaSecret"] = config.alpacaSecret;
     }
     auto alarm = target["alarm"].to<JsonObject>();
     alarm["enabled"] = config.alarmEnabled;

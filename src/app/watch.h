@@ -33,6 +33,7 @@ public:
     HistoryRange selectedRange() const { return static_cast<HistoryRange>(range_); }
     bool dimmed() const { return dimmed_; }
     bool ticker() const { return ticker_; }
+    bool candleChart() const { return config_.chartStyle == "candles"; }
     int top() const { return top_; }
     bool ringing() const { return ringing_; }
 

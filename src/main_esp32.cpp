@@ -87,8 +87,22 @@ bool silence() {
 }
 
 void touch(ui::Action action, int32_t value) {
-    if (suppressTouch || !passed(nowMs, touchBlockedUntil) || device::hotspotActive()) return;
+    const bool chartControl = action == ui::Action::SelectRange || action == ui::Action::ToggleChart;
+    if (device::hotspotActive() ||
+        (!chartControl && (suppressTouch || !passed(nowMs, touchBlockedUntil)))) return;
+    const bool wasCandles = app.candleChart();
     app.touch(action, value, nowMs);
+    if (app.candleChart() != wasCandles) {
+        auto next = config;
+        next.chartStyle = app.candleChart() ? "candles" : "line";
+        if (device::saveSettings(next)) {
+            config = std::move(next);
+            device::logDeviceEvent(device::DeviceEvent::SettingsSaved);
+        } else {
+            app.configure(config);
+            device::logDeviceEvent(device::DeviceEvent::SettingsSaveFailed);
+        }
+    }
     if (!app.dimmed()) active();
 }
 
@@ -163,6 +177,7 @@ void buildPortalOverlay() {
 const char* sourceLabel(device::Provider provider) {
     switch (provider) {
         case device::Provider::Coinbase: return "Coinbase spot";
+        case device::Provider::Alpaca: return "Alpaca IEX";
         case device::Provider::Twelve: return "Twelve Data";
         case device::Provider::Eod: return "EODHD";
         case device::Provider::None: return nullptr;
@@ -272,7 +287,8 @@ bool updateSettings(Config value, std::string& error) {
         return false;
     }
     const bool connectionChanged = value.ssid != config.ssid || value.password != config.password ||
-                            value.twelveData != config.twelveData || value.eodhd != config.eodhd;
+                            value.twelveData != config.twelveData || value.eodhd != config.eodhd ||
+                            value.alpacaKey != config.alpacaKey || value.alpacaSecret != config.alpacaSecret;
     const bool watcherChanged = value.watchlist != config.watchlist;
     silence();
     config = std::move(value);
@@ -380,14 +396,16 @@ void applyBatch(device::Result& result) {
 
 void driveMarket(Timestamp utc) {
     if (auto batch = device::takeQuotes()) applyBatch(*batch);
-    if (device::hotspotActive() || wantHotspot || !configured() ||
+    if (device::hotspotActive() || wantHotspot || config.ssid.empty() ||
         device::quoteWorkerBusy() || !passed(nowMs, waitUntil)) return;
+    const bool marketConfigured = configured();
+    if (!marketConfigured && utc > 0) return;
 
     device::Request request;
     request.config = config;
     request.generation = generation;
     const bool due = utc > 0 ? schedule.takeDue(utc) : passed(nowMs, firstClockFailure);
-    if (due) {
+    if (due && marketConfigured) {
         const auto& roster = app.order();
         for (size_t offset = 0; offset < roster.size(); ++offset) {
             const auto id = roster[(nextQuoteStart + offset) % roster.size()];
@@ -410,25 +428,34 @@ void driveMarket(Timestamp utc) {
         if (device::provider(item, config) == device::Provider::None ||
             (item.feed == FeedType::EndOfDay && range == HistoryRange::Day)) return;
         const auto failureAt = historyFailures[static_cast<size_t>(id)][static_cast<size_t>(range)];
-        if (failureAt && nowMs - failureAt < 300000) return;
+        const bool endOfDay = item.feed == FeedType::EndOfDay;
+        if (failureAt && nowMs - failureAt < (endOfDay ? 3600000U : 300000U)) return;
         const auto& past = app.market().historyState(id, range);
         const Timestamp ttl = range == HistoryRange::Day ? 300 : range == HistoryRange::Week ? 7200 : 86400;
-        const bool daily = range == HistoryRange::ThreeMonths || range == HistoryRange::Year;
+        const bool daily = endOfDay || range == HistoryRange::ThreeMonths || range == HistoryRange::Year;
         const bool expired = utc > 0 && (daily ? utc / 86400 != past.fetchedAt / 86400 : utc - past.fetchedAt >= ttl);
         if (past.candles.empty() || expired)
             request.history = device::PriceJob{id, item, range};
     };
     const bool historySlot = !lastNetworkBurst || nowMs - lastNetworkBurst >= 65000;
-    if (historySlot || due) {
-        considerHistory(app.selectedAsset(), app.selectedRange());
-        if (!request.history && app.selectedRange() != HistoryRange::Year)
+    static AssetId previousAsset = AssetId::Count;
+    static HistoryRange previousRange = HistoryRange::Count;
+    const auto selected = app.selectedAsset();
+    const auto range = app.selectedRange();
+    const bool selectionChanged = selected != previousAsset || range != previousRange;
+    const bool selectionSlot = selectionChanged && (!lastNetworkBurst || nowMs - lastNetworkBurst >= 2000);
+    if (marketConfigured && (historySlot || due || selectionSlot)) {
+        previousAsset = selected;
+        previousRange = range;
+        considerHistory(selected, range);
+        if (!request.history && (historySlot || due) && range != HistoryRange::Year)
             considerHistory(app.selectedAsset(), HistoryRange::Year);
         if (historySlot && !request.history)
             for (const auto id : app.order()) {
                 considerHistory(id, HistoryRange::Year);
                 if (request.history) break;
             }
-        if (!request.history && config.sparklines)
+        if (!request.history && (historySlot || due) && config.sparklines)
             for (const auto id : app.order()) {
                 considerHistory(id, HistoryRange::Week);
                 if (request.history) break;

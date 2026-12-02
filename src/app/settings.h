@@ -18,6 +18,9 @@ struct Listing {
 struct Config {
     std::vector<Listing> watchlist;
     int defaultRange = 0;
+    std::string chartStyle = "line";
+    std::string timeZone = "Etc/UTC";
+    bool autoTimeZone = false;
     std::string palette = "classic";
     uint32_t upColor = kGainColor;
     uint32_t downColor = kLossColor;
@@ -32,6 +35,8 @@ struct Config {
     std::string password;
     std::string twelveData;
     std::string eodhd;
+    std::string alpacaKey;
+    std::string alpacaSecret;
 };
 struct Resume {
     bool ticker = false;

@@ -1,5 +1,5 @@
 #include "hw/quotes.h"
-#include "hw/coinbase.h"
+#include "hw/provider_time.h"
 #include "provider_roots.h"
 
 #include <Arduino.h>
@@ -27,7 +27,7 @@
 #define BEAR_TWELVE_REALTIME ""
 #endif
 #ifndef BEAR_EOD_DISPLAY
-#define BEAR_EOD_DISPLAY ""
+#define BEAR_EOD_DISPLAY "INDEXDB:DAX,XFRA:ABEC,XFRA:AMZ"
 #endif
 #ifndef BEAR_TWELVE_PER_MINUTE
 #define BEAR_TWELVE_PER_MINUTE 0
@@ -43,6 +43,9 @@ namespace bear::device {
 namespace {
 constexpr size_t kBodyLimit = 96 * 1024;
 constexpr char kCoinbaseProducts[] = "https://api.exchange.coinbase.com/products/";
+constexpr char kAlpacaStocks[] = "https://data.alpaca.markets/v2/stocks/";
+constexpr char kEodRoute[] = "https://eodhd.com/api/eod/";
+constexpr unsigned kEodFreeDailyBudget = 16;
 constexpr uint32_t kWifiLimitMs = 10500;
 constexpr uint32_t kBurstBudgetMs = 30000;
 constexpr int kRequestTimeoutMs = 3500;
@@ -65,6 +68,8 @@ struct CreditWindow {
     }
 };
 CreditWindow credits;
+Timestamp eodDay = -1;
+unsigned eodCalls = 0;
 std::atomic<bool> clockTrusted{false};
 std::atomic<bool> workerBusy{false};
 QueueHandle_t results = nullptr;
@@ -134,11 +139,17 @@ public:
 };
 
 bool getJson(WiFiClientSecure& tls, const std::string& url, JsonDocument& doc,
-             const JsonDocument& filter, bool& throttled) {
+             const JsonDocument& filter, bool& throttled, const Config* alpaca = nullptr) {
     if (url.compare(0, sizeof("https://api.twelvedata.com/") - 1, "https://api.twelvedata.com/") == 0 &&
         !credits.reserve(static_cast<Timestamp>(time(nullptr)))) {
         throttled = true;
         return false;
+    }
+    if (url.compare(0, sizeof(kEodRoute) - 1, kEodRoute) == 0) {
+        const auto today = static_cast<Timestamp>(time(nullptr)) / 86400;
+        if (today != eodDay) { eodDay = today; eodCalls = 0; }
+        if (eodCalls >= kEodFreeDailyBudget) return false;
+        ++eodCalls;
     }
     HTTPClient http;
     http.setConnectTimeout(kRequestTimeoutMs);
@@ -146,6 +157,10 @@ bool getJson(WiFiClientSecure& tls, const std::string& url, JsonDocument& doc,
     if (!http.begin(tls, url.c_str())) return false;
     if (url.compare(0, sizeof(kCoinbaseProducts) - 1, kCoinbaseProducts) == 0)
         http.addHeader("Cache-Control", "no-cache");
+    if (alpaca && url.compare(0, sizeof(kAlpacaStocks) - 1, kAlpacaStocks) == 0) {
+        http.addHeader("APCA-API-KEY-ID", alpaca->alpacaKey.c_str());
+        http.addHeader("APCA-API-SECRET-KEY", alpaca->alpacaSecret.c_str());
+    }
     const int code = http.GET();
     throttled = throttled || code == 429;
     if (code != 200 || http.getSize() > static_cast<int>(kBodyLimit)) return false;
@@ -215,7 +230,7 @@ std::optional<Quote> coinbaseQuote(WiFiClientSecure& tls, const Instrument& inst
 
     Quote quote;
     quote.price = number(doc["price"]);
-    quote.timestamp = coinbase::tradeTime(doc["time"] | "");
+    quote.timestamp = parseIsoUtc(doc["time"] | "");
     if (!std::isfinite(quote.price) || quote.price <= 0 || quote.timestamp <= 0 ||
         quote.timestamp > static_cast<Timestamp>(time(nullptr))) return {};
     quote.session = SessionState::AlwaysOpen;
@@ -261,6 +276,69 @@ CandleSeries coinbaseHistory(WiFiClientSecure& tls, const PriceJob& job, Timesta
     return candles;
 }
 
+std::optional<Quote> alpacaQuote(WiFiClientSecure& tls, const Config& config, const Instrument& inst,
+                                  bool& throttled) {
+    JsonDocument filter;
+    filter["latestTrade"]["p"] = true;
+    filter["latestTrade"]["t"] = true;
+    filter["prevDailyBar"]["c"] = true;
+    JsonDocument doc;
+    const auto url = std::string(kAlpacaStocks) + inst.ticker + "/snapshot?feed=iex";
+    if (!getJson(tls, url, doc, filter, throttled, &config)) return {};
+    Quote quote;
+    const auto now = static_cast<Timestamp>(time(nullptr));
+    quote.price = number(doc["latestTrade"]["p"]);
+    quote.timestamp = parseIsoUtc(doc["latestTrade"]["t"] | "");
+    if (!std::isfinite(quote.price) || quote.price <= 0 || quote.timestamp <= 0 || quote.timestamp > now)
+        return {};
+    quote.session = marketSession(inst, now);
+    quote.sessionId = marketSessionId(inst, quote.timestamp);
+    quote.previousClose = number(doc["prevDailyBar"]["c"]);
+    if (std::isfinite(quote.previousClose) && quote.previousClose > 0) {
+        quote.hasPreviousClose = true;
+        quote.dailyChangePercent = (quote.price / quote.previousClose - 1) * 100;
+        quote.hasDailyChange = true;
+    }
+    return quote;
+}
+
+CandleSeries alpacaHistory(WiFiClientSecure& tls, const Config& config, const PriceJob& job,
+                           Timestamp now, bool& throttled) {
+    constexpr const char* intervals[] = {"5Min", "30Min", "1Day", "1Day"};
+    constexpr Timestamp days[] = {1, 7, 93, 366};
+    const auto index = static_cast<size_t>(job.range);
+    if (index >= kHistoryRangeCount) return {};
+    const auto opening = index == 0 ? latestMarketSessionId(job.instrument, now) : 0;
+    const auto first = opening ? opening : now - days[index] * 86400;
+    const auto start = isoUtc(first);
+    const auto stop = isoUtc(now);
+    if (start.empty() || stop.empty()) return {};
+
+    JsonDocument filter;
+    filter["symbol"] = true;
+    auto fields = filter["bars"].to<JsonArray>().add<JsonObject>();
+    for (const char* field : {"t", "o", "h", "l", "c"}) fields[field] = true;
+    JsonPsram allocator;
+    JsonDocument doc(&allocator);
+    const auto url = std::string(kAlpacaStocks) + job.instrument.ticker +
+                     "/bars?feed=iex&adjustment=raw&limit=370&timeframe=" + intervals[index] +
+                     "&start=" + start + "&end=" + stop;
+    if (!getJson(tls, url, doc, filter, throttled, &config) ||
+        job.instrument.ticker != (doc["symbol"] | "")) return {};
+
+    CandleSeries candles;
+    const auto rows = doc["bars"].as<JsonArrayConst>();
+    candles.reserve(std::min<size_t>(rows.size(), 370));
+    for (JsonObjectConst bar : rows) {
+        if (candles.size() == 370) break;
+        const auto stamp = parseIsoUtc(bar["t"] | "");
+        if (stamp < first || stamp > now ||
+            (opening && marketSessionId(job.instrument, stamp) != opening)) continue;
+        candles.push_back({stamp, number(bar["o"]), number(bar["h"]), number(bar["l"]), number(bar["c"])});
+    }
+    return candles;
+}
+
 JsonDocument historyFilter(bool eod) {
     JsonDocument result;
     auto add = [](JsonObject object, const char* timestamp) {
@@ -282,6 +360,7 @@ CandleSeries historyFor(WiFiClientSecure& tls, const Config& config, const Price
                                Timestamp now, bool& throttled) {
     const auto source = provider(job.instrument, config);
     if (source == Provider::Coinbase) return coinbaseHistory(tls, job, now, throttled);
+    if (source == Provider::Alpaca) return alpacaHistory(tls, config, job, now, throttled);
     const bool eod = source == Provider::Eod;
     const bool dailyOnly = feed(job.instrument, config) == FeedType::EndOfDay;
     if (source == Provider::None || (dailyOnly && job.range == HistoryRange::Day)) return {};
@@ -299,7 +378,7 @@ CandleSeries historyFor(WiFiClientSecure& tls, const Config& config, const Price
     if (eod) {
         const auto ticker = job.instrument.venue == "INDEXDB" ? std::string("GDAXI.INDX") :
                             job.instrument.ticker + ".F";
-        url = "https://eodhd.com/api/eod/" + ticker +
+        url = kEodRoute + ticker +
               "?fmt=json&period=d&from=" + start + "&api_token=" + config.eodhd;
     } else {
         url = "https://api.twelvedata.com/time_series?" + twIdentity(job.instrument) +
@@ -341,6 +420,7 @@ std::optional<Quote> fetchQuote(WiFiClientSecure& tls, const Config& config, con
     const auto freshness = feed(job.instrument, config);
     if (source == Provider::None) return {};
     if (source == Provider::Coinbase) return coinbaseQuote(tls, job.instrument, throttled);
+    if (source == Provider::Alpaca) return alpacaQuote(tls, config, job.instrument, throttled);
     if (source == Provider::Eod) {
         auto historyJob = job;
         historyJob.range = HistoryRange::Week;
@@ -438,12 +518,16 @@ Provider provider(const Instrument& inst, const Config& config) {
     if (!config.eodhd.empty() && eodIdentity(inst) && permitted(BEAR_EOD_DISPLAY, inst))
         return Provider::Eod;
     if (BEAR_COINBASE_PERSONAL && coinbaseProduct(inst)) return Provider::Coinbase;
+    const std::string& venue = inst.venue;
+    if (!config.alpacaKey.empty() && !config.alpacaSecret.empty() &&
+        (venue == "XNAS" || venue == "XNGS" || venue == "XNYS" ||
+         venue == "XASE" || venue == "BATS" || venue == "ARCX")) return Provider::Alpaca;
     return Provider::None;
 }
 
 FeedType feed(const Instrument& inst, const Config& config) {
     const auto source = provider(inst, config);
-    if (source == Provider::Coinbase) return FeedType::LiveDisplayOnly;
+    if (source == Provider::Coinbase || source == Provider::Alpaca) return FeedType::LiveDisplayOnly;
     if (source == Provider::Eod || (source == Provider::Twelve && inst.venue == "XFRA" &&
                                    !permitted(BEAR_TWELVE_REALTIME, inst)))
         return FeedType::EndOfDay;

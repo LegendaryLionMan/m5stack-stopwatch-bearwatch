@@ -1,4 +1,4 @@
-#include "hw/coinbase.h"
+#include "hw/provider_time.h"
 #include "market/fixtures.h"
 
 #include <algorithm>
@@ -190,15 +190,15 @@ void coinbaseTradeTime() {
 #endif
     assert(configuredTimeZone == 0);
 
-    using device::coinbase::tradeTime;
-    assert(tradeTime("2026-12-02T15:00:00Z") == kOpen);
-    assert(tradeTime("2026-12-02T15:00:00.123456789Z") == kOpen);
-    assert(tradeTime("2024-02-29T00:00:00Z") == 1709164800);
+    using device::parseIsoUtc;
+    assert(parseIsoUtc("2026-12-02T15:00:00Z") == kOpen);
+    assert(parseIsoUtc("2026-12-02T15:00:00.123456789Z") == kOpen);
+    assert(parseIsoUtc("2024-02-29T00:00:00Z") == 1709164800);
     for (const auto* malformed : {"", "2026-12-02T15:00:00", "2026-12-02T15:00:00.Z",
                                   "2026-12-02T15:00:00.1xZ", "2026-12-02T15:00:00+00:00",
                                   "2026-02-29T15:00:00Z", "2026-12-02T15:00:60Z",
                                   "2026-12-02T24:00:00Z"}) {
-        assert(tradeTime(malformed) == 0);
+        assert(parseIsoUtc(malformed) == 0);
     }
 }
 

@@ -8,7 +8,7 @@
 namespace bear::ui {
 
 enum class Screen { Boot, Chart, Ticker };
-enum class Action { SelectRange, SelectAsset, SwipeUp, SwipeDown, ChartCursor };
+enum class Action { SelectRange, SelectAsset, SwipeUp, SwipeDown, ChartCursor, ToggleChart };
 
 using ActionHandler = void (*)(Action action, int32_t value);
 
@@ -20,6 +20,9 @@ struct Palette {
 struct Point {
     int64_t timestamp = 0;  // Unix seconds
     double price = 0;
+    double open = 0;
+    double high = 0;
+    double low = 0;
 };
 
 struct TickerRow {
@@ -38,6 +41,8 @@ struct Frame {
     Screen screen = Screen::Boot;
     Palette palette;
     bool dimmed = false;
+    bool candles = false;
+    const char* timeZone = "Etc/UTC";
     int selectedRange = 0;  // 1D, 1W, 3M, 1Y
     int selectedAsset = -1;  // Visible ticker row, -1 when offscreen
     int cursor = -1;

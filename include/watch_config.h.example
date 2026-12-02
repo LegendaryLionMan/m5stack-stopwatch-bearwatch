@@ -5,7 +5,7 @@
 // VENUE:SYMBOL entries. Keep provider keys in setup, never in this file.
 #define BEAR_TWELVE_DISPLAY ""
 #define BEAR_TWELVE_REALTIME ""
-#define BEAR_EOD_DISPLAY ""
+#define BEAR_EOD_DISPLAY "INDEXDB:DAX,XFRA:ABEC,XFRA:AMZ"
 // Credit limits of the qualified Twelve Data account. Zero daily means unlimited.
 #define BEAR_TWELVE_PER_MINUTE 0
 #define BEAR_TWELVE_PER_DAY 0

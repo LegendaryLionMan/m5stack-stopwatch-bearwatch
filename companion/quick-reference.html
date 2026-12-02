@@ -107,6 +107,10 @@
         <h2 id="display-title">Display</h2>
         <div class="form-grid">
           <label>Default chart range<select id="range"><option>1D</option><option>1W</option><option>3M</option><option>1Y</option></select></label>
+          <label>Chart type<select id="chart-style"><option value="line">Line</option><option value="candles">Candlesticks</option></select></label>
+          <label>Clock time zone<select id="time-zone"><option value="Etc/UTC">UTC</option><option value="Europe/Zurich">Central Europe (Zurich)</option><option value="Europe/London">United Kingdom (London)</option><option value="Europe/Athens">Eastern Europe (Athens)</option><option value="America/New_York">U.S. Eastern (New York)</option><option value="America/Chicago">U.S. Central (Chicago)</option><option value="America/Denver">U.S. Mountain (Denver)</option><option value="America/Los_Angeles">U.S. Pacific (Los Angeles)</option><option value="America/Phoenix">Arizona (Phoenix)</option><option value="America/Sao_Paulo">Brazil (São Paulo)</option><option value="Asia/Dubai">UAE (Dubai)</option><option value="Asia/Kolkata">India (Kolkata)</option><option value="Asia/Singapore">Singapore</option><option value="Asia/Tokyo">Japan (Tokyo)</option><option value="Australia/Brisbane">Australia (Brisbane)</option></select></label>
+          <label class="check"><input id="auto-time-zone" type="checkbox"> Use this phone or computer’s time zone when saving</label>
+          <p class="hint span" id="zone-note" role="status">Automatic setup uses the browser's time zone over USB or setup Wi-Fi.</p>
           <label>Gain and loss colors<select id="palette"><option value="classic">Split Signal</option><option value="alternate">Alternate</option><option value="custom">Custom</option></select></label>
           <label id="down-label" hidden>Loss color<input id="down-color" type="color" value="#ff7b90"></label>
           <label id="up-label" hidden>Gain color<input id="up-color" type="color" value="#64e9ff"></label>
@@ -130,6 +134,11 @@
           <label class="check"><input id="clear-password" type="checkbox"> Clear Wi-Fi password</label>
           <label>Twelve Data API key<input id="twelve-data" maxlength="128" type="password" autocomplete="new-password"><small id="twelve-data-state">Saved state unknown</small></label>
           <label class="check"><input id="clear-twelve-data" type="checkbox"> Clear Twelve Data key</label>
+          <p class="hint span">For U.S. stocks on a personal watch, use the key pair from a free Alpaca Basic paper account. Prices come from IEX. EODHD provides daily closes for supported DAX and Frankfurt entries.</p>
+          <label>Alpaca key ID<input id="alpaca-key" maxlength="128" type="password" autocomplete="new-password"><small id="alpaca-key-state">Saved state unknown</small></label>
+          <label class="check"><input id="clear-alpaca-key" type="checkbox"> Clear Alpaca key ID</label>
+          <label>Alpaca secret key<input id="alpaca-secret" maxlength="128" type="password" autocomplete="new-password"><small id="alpaca-secret-state">Saved state unknown</small></label>
+          <label class="check"><input id="clear-alpaca-secret" type="checkbox"> Clear Alpaca secret key</label>
           <label>EODHD API key<input id="eodhd" maxlength="128" type="password" autocomplete="new-password"><small id="eodhd-state">Saved state unknown</small></label>
           <label class="check"><input id="clear-eodhd" type="checkbox"> Clear EODHD key</label>
         </div>
@@ -157,7 +166,7 @@
       <section class="preview" aria-labelledby="detail-title">
         <div class="preview-head"><h3 id="detail-title">Chart</h3><span id="detail-name"></span></div>
         <div id="detail-quote" class="quote"></div>
-        <canvas id="chart" width="400" height="117" aria-label="Illustrative price history"></canvas>
+        <canvas id="chart" width="400" height="220" aria-label="Illustrative price history"></canvas>
         <div class="ranges" id="preview-ranges" aria-label="Preview chart range"></div>
       </section>
     </div>
@@ -193,22 +202,22 @@
       <h3 id="screen-02-chart">Chart</h3>
       <div class="screen-image">
         <img src="../tests/golden/02-chart.png" width="468" height="468" alt="Chart screen with numbered callouts explained below">
-        <span class="screen-pin" style="--x:67%;--y:10%" aria-hidden="true">1</span>
-        <span class="screen-pin" style="--x:71%;--y:25%" aria-hidden="true">2</span>
-        <span class="screen-pin" style="--x:73%;--y:36%" aria-hidden="true">3</span>
-        <span class="screen-pin" style="--x:64%;--y:46%" aria-hidden="true">4</span>
+        <span class="screen-pin" style="--x:63%;--y:10%" aria-hidden="true">1</span>
+        <span class="screen-pin" style="--x:32%;--y:22%" aria-hidden="true">2</span>
+        <span class="screen-pin" style="--x:48%;--y:19%" aria-hidden="true">3</span>
+        <span class="screen-pin" style="--x:63%;--y:27%" aria-hidden="true">4</span>
         <span class="screen-pin" style="--x:83%;--y:60%" aria-hidden="true">5</span>
-        <span class="screen-pin" style="--x:83%;--y:84%" aria-hidden="true">6</span>
-        <span class="screen-pin" style="--x:67%;--y:95%" aria-hidden="true">7</span>
+        <span class="screen-pin" style="--x:83%;--y:86%" aria-hidden="true">6</span>
+        <span class="screen-pin" style="--x:73%;--y:94%" aria-hidden="true">7</span>
       </div>
       <ol class="screen-key">
-        <li><b>Clock</b> Current UTC time.</li>
+        <li><b>Clock</b> Current time in the selected time zone.</li>
         <li><b>Instrument</b> Symbol, name, venue and quote currency.</li>
         <li><b>Price</b> Latest available quote, or a dash when unavailable.</li>
         <li><b>Daily change</b> Change from the previous close. Blue marks gains and red marks losses.</li>
-        <li><b>Price history</b> The dashed line is the previous close when it fits in the plot. Drag to inspect a sample.</li>
+        <li><b>Price history</b> Read the time scale and H/L values. Drag to inspect a sample. Tap Line or Candles above the symbol to switch.</li>
         <li><b>Range</b> Tap 1D, 1W, 3M or 1Y. Right advances to the next asset and keeps the range.</li>
-        <li><b>Quote time</b> The “As of” timestamp is in UTC. Market and connection labels appear here when relevant.</li>
+        <li><b>Quote time</b> The “As of” timestamp uses the selected time zone. Market and connection labels appear here when relevant.</li>
       </ol>
     </article>
     <article class="screen-card" aria-labelledby="screen-04-ticker">
@@ -234,16 +243,16 @@
       <div class="screen-image">
         <img src="../tests/golden/07-alert-replay.png" width="468" height="468" alt="Alert Replay screen with numbered callouts explained below">
         <span class="screen-pin" style="--x:72%;--y:15%" aria-hidden="true">1</span>
-        <span class="screen-pin" style="--x:66%;--y:46%" aria-hidden="true">2</span>
-        <span class="screen-pin" style="--x:86%;--y:57%" aria-hidden="true">3</span>
-        <span class="screen-pin" style="--x:75%;--y:76%" aria-hidden="true">4</span>
+        <span class="screen-pin" style="--x:63%;--y:27%" aria-hidden="true">2</span>
+        <span class="screen-pin" style="--x:83%;--y:59%" aria-hidden="true">3</span>
+        <span class="screen-pin" style="--x:80%;--y:33%" aria-hidden="true">4</span>
         <span class="screen-pin" style="--x:70%;--y:92%" aria-hidden="true">5</span>
       </div>
       <ol class="screen-key">
         <li><b>Alert and symbol</b> Identifies the instrument that triggered the alert.</li>
         <li><b>Daily change</b> The figure below the price is the daily comparison. The alert move appears at the bottom.</li>
         <li><b>Trigger samples</b> The highlighted interval and two markers show the samples behind the move.</li>
-        <li><b>Sample readout</b> Start and end times in UTC, with their prices underneath.</li>
+        <li><b>Sample readout</b> Start and end times in the selected time zone, with prices underneath.</li>
         <li><b>Move and elapsed time</b> Either button silences the alarm. Replay stays visible until the next chart interaction.</li>
       </ol>
     </article>
@@ -253,7 +262,7 @@
       <h3 id="watch-controls-title">Buttons and alerts</h3>
       <dl>
         <dt>Left and Right</dt><dd>Left switches screens. A short press on Right cycles assets on Chart. Hold Right for 1.5 seconds while awake to open or close setup Wi-Fi.</dd>
-        <dt>Wake</dt><dd>The watch dims after 20 seconds of inactivity. Raise your wrist, tap the screen or press a button to wake it. The wake press does not change screens.</dd>
+        <dt>Wake</dt><dd>The watch dims after 20 seconds of inactivity. Raise your wrist, tap the screen or press a button to wake it. A range tap wakes the watch and selects that range.</dd>
         <dt>Vibration</dt><dd>A drop gives one long pulse. A rise gives two short pulses. Sound is optional. Either button silences the alert.</dd>
       </dl>
     </section>
@@ -512,20 +521,31 @@ function plot(canvas, row, range, delta, mini) {
 
   const colors = chosenColors();
   const margin = mini ? 2 : 12;
-  const count = mini ? 16 : 45;
+  const candles = !mini && byId("chart-style").value === "candles";
+  const count = mini ? 16 : candles ? 30 : 45;
   context.lineWidth = mini ? 1.7 : 2.8;
   context.strokeStyle = colors[delta < 0 ? 1 : 0];
   context.lineJoin = "round";
   context.beginPath();
+  let last;
   for (let i = 0; i < count; i++) {
     const fraction = i / (count - 1);
     const trend = (delta < 0 ? 1 : -1) * (fraction - 0.5) * 0.4;
     const wave = Math.sin(i * (0.63 - rangeIndex * 0.09) + seed) * 0.13 + Math.sin(i * 1.76 + seed) * 0.05;
     const x = margin + fraction * (width - margin * 2);
     const y = height * (0.5 + trend + wave);
-    if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
+    if (candles) {
+      const open = last ?? y + 8;
+      context.strokeStyle = context.fillStyle = colors[y <= open ? 0 : 1];
+      context.beginPath();
+      context.moveTo(x, Math.min(open, y) - 6);
+      context.lineTo(x, Math.max(open, y) + 6);
+      context.stroke();
+      context.fillRect(x - 2, Math.min(open, y), 5, Math.max(3, Math.abs(y - open)));
+      last = y;
+    } else if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
   }
-  context.stroke();
+  if (!candles) context.stroke();
 }
 
 function chosenColors() {
@@ -626,7 +646,9 @@ for (const range of ranges) {
 const secrets = [
   {section:"wifi", name:"password", set:"passwordSet", clear:"clearPassword", id:"password"},
   {section:"credentials", name:"twelveData", set:"twelveDataSet", clear:"clearTwelveData", id:"twelve-data"},
-  {section:"credentials", name:"eodhd", set:"eodhdSet", clear:"clearEodhd", id:"eodhd"}
+  {section:"credentials", name:"eodhd", set:"eodhdSet", clear:"clearEodhd", id:"eodhd"},
+  {section:"credentials", name:"alpacaKey", set:"alpacaKeySet", clear:"clearAlpacaKey", id:"alpaca-key"},
+  {section:"credentials", name:"alpacaSecret", set:"alpacaSecretSet", clear:"clearAlpacaSecret", id:"alpaca-secret"}
 ];
 const isAP = location.hostname === "192.168.4.1" || new URLSearchParams(location.search).get("transport") === "ap";
 const serialSupported = "serial" in navigator;
@@ -781,6 +803,32 @@ function clearSecretInputs() {
   }
 }
 
+function resolveBrowserZone() {
+  const system = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const aliases = {
+    UTC:"Etc/UTC", GMT:"Etc/UTC", "Asia/Calcutta":"Asia/Kolkata",
+    "Asia/Hong_Kong":"Asia/Singapore", "Asia/Shanghai":"Asia/Singapore",
+    "Europe/Berlin":"Europe/Zurich", "Europe/Paris":"Europe/Zurich",
+    "Europe/Rome":"Europe/Zurich", "Europe/Vienna":"Europe/Zurich",
+    "Europe/Amsterdam":"Europe/Zurich", "Europe/Brussels":"Europe/Zurich",
+    "Europe/Madrid":"Europe/Zurich", "Europe/Warsaw":"Europe/Zurich",
+    "Europe/Stockholm":"Europe/Zurich", "Europe/Prague":"Europe/Zurich",
+    "America/Toronto":"America/New_York", "America/Vancouver":"America/Los_Angeles"
+  };
+  const zone = aliases[system] || system;
+  return [...byId("time-zone").options].some(option => option.value === zone) ? zone : "";
+}
+
+function updateZoneChoice() {
+  const detected = byId("auto-time-zone").checked && resolveBrowserZone();
+  const select = byId("time-zone");
+  if (detected) select.value = detected;
+  select.disabled = !!detected;
+  byId("zone-note").textContent = detected ? "Detected on this device: " + detected :
+    byId("auto-time-zone").checked ? "This browser’s zone is outside the watch list. Choose a zone to save." :
+    "Choose a time zone, or use automatic setup from this browser.";
+}
+
 function readConfig(config) {
   if (!config || config.version !== 1 || !Array.isArray(config.watchlist)) {
     throw new Error("The watch returned an incompatible settings format.");
@@ -788,6 +836,11 @@ function readConfig(config) {
   watchlist = config.watchlist.map(({symbol, venue}) => ({symbol, venue}));
   byId("range").value = ranges.includes(config.defaultRange) ? config.defaultRange : "1D";
   previewRange = byId("range").value;
+  byId("chart-style").value = config.chartStyle === "candles" ? "candles" : "line";
+  byId("time-zone").value = config.timeZone || "Etc/UTC";
+  if (!byId("time-zone").value) byId("time-zone").value = "Etc/UTC";
+  byId("auto-time-zone").checked = !!config.autoTimeZone;
+  updateZoneChoice();
   byId("palette").value = ["classic", "alternate", "custom"].includes(config.palette) ? config.palette : "classic";
   byId("up-color").value = config.upColor || palettes.classic[0];
   byId("down-color").value = config.downColor || palettes.classic[1];
@@ -817,6 +870,8 @@ function writeConfig() {
   }
   const config = {
     version:1,
+    chartStyle:byId("chart-style").value, timeZone:byId("time-zone").value,
+    autoTimeZone:byId("auto-time-zone").checked,
     watchlist, defaultRange:byId("range").value, palette:byId("palette").value,
     upColor:byId("up-color").value, downColor:byId("down-color").value,
     fields:{venue:byId("venue").checked, absoluteChange:byId("absolute").checked, sparklines:byId("sparklines").checked},
@@ -1113,6 +1168,8 @@ byId("cancel-import").addEventListener("click", () => { byId("review-panel").hid
 byId("import").addEventListener("input", () => { byId("review-panel").hidden = true; });
 byId("print").addEventListener("click", () => window.print());
 byId("refresh-device").addEventListener("click", refreshDiagnostics);
+byId("chart-style").addEventListener("change", drawPreviews);
+byId("auto-time-zone").addEventListener("change", updateZoneChoice);
 byId("range").addEventListener("change", () => { previewRange = byId("range").value; drawPreviews(); });
 for (const id of ["palette", "up-color", "down-color", "venue", "absolute", "sparklines"]) {
   byId(id).addEventListener("input", drawPreviews);

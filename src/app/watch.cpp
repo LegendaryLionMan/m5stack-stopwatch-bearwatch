@@ -1,4 +1,5 @@
 #include "app/watch.h"
+#include "app/display_time.h"
 #include "market/fixtures.h"
 
 #include <algorithm>
@@ -8,20 +9,6 @@
 
 namespace bear {
 namespace {
-std::string clockLabel(Timestamp t, bool date = false, bool seconds = false) {
-    if (t <= 0) return {};
-    const auto time = static_cast<time_t>(t);
-    std::tm result{};
-#ifdef _WIN32
-    if (gmtime_s(&result, &time) != 0) return {};
-#else
-    if (!gmtime_r(&time, &result)) return {};
-#endif
-    char buffer[28];
-    std::strftime(buffer, sizeof(buffer), date ? "%d %b %H:%M UTC" : seconds ? "%H:%M:%S" : "%H:%M UTC", &result);
-    return buffer;
-}
-
 std::string priceLabel(double price) {
     if (!std::isfinite(price) || price <= 0) return "—";
     char value[32];
@@ -229,7 +216,8 @@ void Watch::right(uint32_t now) {
 void Watch::touch(ui::Action action, int32_t value, uint32_t now) {
     const bool wasDimmed = dimmed_;
     activity(now);
-    if (wasDimmed || boot_ || ringing_ || setup_) return;
+    const bool chartControl = action == ui::Action::SelectRange || action == ui::Action::ToggleChart;
+    if ((wasDimmed && !chartControl) || boot_ || ringing_ || setup_) return;
     if (ticker_) {
         if (action == ui::Action::SelectAsset && value >= 0 &&
             static_cast<size_t>(top_ + value) < order_.size()) {
@@ -244,6 +232,9 @@ void Watch::touch(ui::Action action, int32_t value, uint32_t now) {
     } else if (action == ui::Action::SelectRange && value >= 0 && value < 4) {
         range_ = value;
         moved();
+    } else if (action == ui::Action::ToggleChart) {
+        config_.chartStyle = candleChart() ? "line" : "candles";
+        dirty_ = true;
     } else if (action == ui::Action::ChartCursor) {
         cursor_ = value;
         replay_.reset();
@@ -300,10 +291,15 @@ bool Watch::paint() {
     frame.palette.down = config_.palette == "alternate" ? kAlternateLossColor :
                           config_.palette == "custom" ? config_.downColor : kLossColor;
     frame.selectedRange = range_;
+    frame.candles = candleChart();
+    frame.timeZone = config_.timeZone.c_str();
     frame.dimmed = dimmed_;
     frame.tickerShowsVenue = config_.venue;
     frame.tickerShowsSparklines = config_.sparklines;
-    auto clock = clockLabel(utc_);
+    const auto timeAt = [&](Timestamp stamp, const char* format) {
+        return displayTime(stamp, config_.timeZone, format, true);
+    };
+    auto clock = timeAt(utc_, "%H:%M");
     frame.clock = clock.c_str();
     if (order_.empty() || boot_) { ui::render(frame); return true; }
 
@@ -314,10 +310,15 @@ bool Watch::paint() {
     const auto price = priceLabel(quote ? quote->price : 0);
     auto change = changeLabel(quote, config_.absoluteChange);
     const char* label = statusLabel(market_.quoteState(assetId, utc_), online_, quote != nullptr, asset.feed);
-    std::string status = setup_ ? "Setup hotspot" : !configured_ && !demo_ ? "Hold Right for setup" : label;
+    const bool noFeed = !demo_ && asset.sourceLabel.empty();
+    std::string status = setup_ ? "Setup hotspot" : noFeed ? "No feed configured" :
+                        !configured_ && !demo_ ? "Hold Right for setup" : label;
     if (quote) {
         if (!status.empty()) status += " / ";
-        status += "As of " + clockLabel(quote->timestamp, quote->timestamp / 86400 != utc_ / 86400);
+        const auto today = displayCalendar(utc_, config_.timeZone);
+        const auto quoted = displayCalendar(quote->timestamp, config_.timeZone);
+        const bool older = quoted.tm_year != today.tm_year || quoted.tm_yday != today.tm_yday;
+        status += "As of " + timeAt(quote->timestamp, older ? "%d %b %H:%M" : "%H:%M");
     }
     std::string title = asset.name;
     if (config_.venue) {
@@ -331,7 +332,10 @@ bool Watch::paint() {
     frame.changeDirection = direction(quote);
     frame.status = status.c_str();
     frame.cursor = cursor_;
-    frame.emptyText = "No history for this range";
+    const auto& history = market_.historyState(assetId, selectedRange());
+    frame.emptyText = noFeed ? "Set up a market feed" :
+        asset.feed == FeedType::EndOfDay && range_ == 0 ? "Daily source: try 1W, 3M or 1Y" :
+        !demo_ && !history.lastRequestFailed ? "Waiting for chart data" : "No history for this range";
     frame.selectedAsset = static_cast<int>(selected_) - top_;
     if (frame.selectedAsset < 0 || frame.selectedAsset > 2) frame.selectedAsset = -1;
     frame.hasPriorClose = range_ == 0 && quote && quote->hasPreviousClose;
@@ -349,7 +353,7 @@ bool Watch::paint() {
             chartVersion_ != source.fetchedAt) {
             points.clear();
             points.reserve(candles.size());
-            for (const auto& candle : candles) points.push_back({candle.time, candle.close});
+            for (const auto& candle : candles) points.push_back({candle.time, candle.close, candle.open, candle.high, candle.low});
             chartAsset_ = assetId;
             chartRange_ = selectedRange();
             chartSource_ = candles.data();
@@ -378,11 +382,11 @@ bool Watch::paint() {
                       replay_->changePercent, static_cast<long long>((replay_->toTime - replay_->fromTime + 59) / 60));
         span = summary;
         frame.changeDirection = replay_->changePercent > 0 ? 1 : -1;
-        cursorTime = clockLabel(replay_->fromTime, false, true) + " - " + clockLabel(replay_->toTime, false, true) + " UTC";
+        cursorTime = timeAt(replay_->fromTime, "%H:%M:%S") + " - " + timeAt(replay_->toTime, "%H:%M:%S");
         cursorPrice = priceLabel(replay_->fromPrice) + " / " + priceLabel(replay_->toPrice);
     } else if (cursor_ >= 0 && static_cast<size_t>(cursor_) < points.size()) {
         const auto& point = points[static_cast<size_t>(cursor_)];
-        cursorTime = clockLabel(point.timestamp, range_ != 0);
+        cursorTime = timeAt(point.timestamp, range_ != 0 ? "%d %b %H:%M" : "%H:%M");
         cursorPrice = priceLabel(point.price);
     }
     frame.span = span.c_str();
@@ -408,7 +412,7 @@ bool Watch::paint() {
             row.price = tickerPrices[i].c_str();
             row.change = tickerChanges[i].c_str();
             row.changeDirection = direction(itemQuote);
-            row.status = statusLabel(market_.quoteState(id, utc_), online_, itemQuote != nullptr, item.feed);
+            row.status = !demo_ && item.sourceLabel.empty() ? "No feed" : statusLabel(market_.quoteState(id, utc_), online_, itemQuote != nullptr, item.feed);
             if (config_.sparklines) {
                 sparks[i].clear();
                 const auto& history = market_.history(id, HistoryRange::Week);
