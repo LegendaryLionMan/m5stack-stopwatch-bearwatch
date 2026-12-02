@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="assets/bear-mark.png" alt="" width="72">
+<img src="docs/header-banner-split.png" alt="Bear Watch on the M5Stack StopWatch with the Chart screen">
 
 # BEAR WATCH
 
@@ -8,7 +8,7 @@
 
 <img src="tests/golden/02-chart.png" alt="Chart" width="220"> <img src="tests/golden/04-ticker.png" alt="Ticker" width="220"> <img src="tests/golden/07-alert-replay.png" alt="Alert Replay" width="220">
 
-[Quick Reference and Setup](companion/quick-reference.html) · [Data sources](docs/DATA.md) · [Hardware](docs/HARDWARE.md) · [Verification](docs/TESTING.md)
+[Quick Reference and Setup](companion/quick-reference.html) · [Data sources](docs/DATA.md) · [Hardware](docs/HARDWARE.md) · [Verification](docs/TESTING.md) · [Logo concepts](assets/logo-concepts/README.md)
 
 </div>
 

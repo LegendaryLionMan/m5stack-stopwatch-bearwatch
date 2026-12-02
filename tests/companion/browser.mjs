@@ -14,13 +14,19 @@ const fixture = {
   watchlist: [{symbol: "AAPL", venue: "XNGS"}, {symbol: "IBM", venue: "XNYS"}],
   defaultRange: "1D",
   palette: "classic",
-  upColor: "#63E5AD",
-  downColor: "#FF7483",
+  upColor: "#64E9FF",
+  downColor: "#FF7B90",
   fields: {absoluteChange: false, venue: true, sparklines: true},
   wifi: {ssid: "Fixture network", passwordSet: true},
   credentials: {twelveDataSet: true, eodhdSet: true},
   alarm: {enabled: true, thresholdPercent: 3, windowMinutes: 15, sound: false}
 };
+const statusFixture = {
+  version: 1, online: true, configured: true, deviceTools: true, deviceTests: true,
+  uptimeSeconds: 383, heapFreeBytes: 102400, batteryPercent: 79, imuAvailable: true,
+  feed: "Coinbase spot", quoteCount: 2, latestQuoteUtc: 1767225600
+};
+const initialEvents = [{uptimeSeconds: 0, event: "Watch started"}];
 
 async function browserPath() {
   if (process.env.BEAR_WATCH_CHROME) return process.env.BEAR_WATCH_CHROME;
@@ -124,6 +130,8 @@ async function openPage(profile) {
 async function verifyAP(page, source) {
   const setupCode = randomBytes(4).toString("hex");
   const calls = [];
+  const tests = [];
+  const logs = [...initialEvents];
   let posted;
   const server = createServer(async (request, response) => {
     const {pathname} = new URL(request.url, "http://localhost");
@@ -131,7 +139,7 @@ async function verifyAP(page, source) {
       response.writeHead(200, {"Content-Type": "text/html; charset=utf-8"}).end(source);
       return;
     }
-    if (pathname !== "/api/status" && pathname !== "/api/config") {
+    if (!["/api/status", "/api/config", "/api/logs", "/api/test"].includes(pathname)) {
       response.writeHead(404).end();
       return;
     }
@@ -143,13 +151,28 @@ async function verifyAP(page, source) {
       return;
     }
     if (pathname === "/api/status") {
-      response.end(JSON.stringify({ok: true, status: {version: 1, mode: "setup"}}));
+      response.end(JSON.stringify({ok: true, status: {...statusFixture, mode: "setup"}}));
+      return;
+    }
+    if (pathname === "/api/logs") {
+      response.end(JSON.stringify({ok: true, logs}));
       return;
     }
     if (request.method === "POST") {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
-      posted = JSON.parse(Buffer.concat(chunks));
+      const payload = JSON.parse(Buffer.concat(chunks));
+      if (pathname === "/api/test") {
+        tests.push(payload);
+        if (payload.name === "speaker") {
+          response.writeHead(400).end(JSON.stringify({ok: false, error: "test_busy"}));
+        } else {
+          logs.push({uptimeSeconds: 390, event: "Display test started"});
+          response.end(JSON.stringify({ok: true}));
+        }
+        return;
+      }
+      posted = payload;
     }
     const config = posted ? {
       ...fixture, defaultRange: posted.config.defaultRange, watchlist: posted.config.watchlist,
@@ -165,8 +188,16 @@ async function verifyAP(page, source) {
     await page.wait("document.querySelector('#overview')?.children.length === 7");
     await page.wait("byId('bear-mark').complete && byId('bear-mark').naturalWidth > 0");
     assert.equal(await page.evaluate("byId('bear-mark').src.startsWith('data:image/png;')"), true);
+    assert.deepEqual(await page.evaluate("[byId('palette').selectedOptions[0].text, ...chosenColors()]"),
+      ["Split Signal", "#64e9ff", "#ff7b90"]);
+    assert.deepEqual(await page.evaluate("['--up', '--down'].map(name => document.documentElement.style.getPropertyValue(name))"),
+      ["#64e9ff", "#ff7b90"]);
     assert.equal(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), true);
     assert.equal(await page.evaluate("byId('save').disabled"), true);
+    await page.evaluate("document.querySelector('[aria-controls=device-tools]').click()");
+    assert.equal(await page.evaluate("byId('configure-watch').hidden"), true);
+    assert.equal(await page.evaluate("document.querySelector('[data-test=display]').disabled"), true);
+    await page.evaluate("document.querySelector('[aria-controls=configure-watch]').click()");
 
     await page.evaluate("byId('token').value = 'invalid'; byId('ap-form').requestSubmit()");
     await page.wait("byId('message').textContent.includes('Check the setup code')");
@@ -216,13 +247,35 @@ async function verifyAP(page, source) {
       ["GET", "/api/config", true], ["POST", "/api/config", true]
     ]);
 
+    await page.evaluate("document.querySelector('[aria-controls=device-tools]').click()");
+    await page.wait("byId('device-message').textContent === 'Status and logs refreshed.'");
+    assert.match(await page.evaluate("byId('device-status').textContent"), /Paused for setup.*Coinbase spot.*Quoted listings2.*2026-01-01 00:00:00.*79%.*00:06:23.*100 KiB/);
+    assert.equal(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), true);
+    assert.match(await page.evaluate("byId('device-log').textContent"), /\+00:00:00Watch started/);
+    await page.evaluate("document.querySelector('[data-test=display]').click()");
+    await page.wait("byId('device-log').firstElementChild?.textContent.includes('Display test started') && !byId('refresh-device').disabled");
+    assert.match(await page.evaluate("byId('test-message').textContent"), /test started.*color bars/);
+    await page.evaluate("document.querySelector('[data-test=speaker]').click()");
+    await page.wait("byId('test-message').textContent.includes('The watch is busy')");
+    assert.deepEqual(tests, [{name: "display"}, {name: "speaker"}]);
+    await page.evaluate("byId('refresh-device').click()");
+    await page.wait("byId('device-message').textContent === 'Status and logs refreshed.'");
+    assert.deepEqual(calls.slice(4), [
+      ["GET", "/api/status", true], ["GET", "/api/logs", true], ["POST", "/api/test", true],
+      ["GET", "/api/logs", true], ["POST", "/api/test", true], ["GET", "/api/status", true],
+      ["GET", "/api/logs", true]
+    ]);
+
     await page.command("Emulation.clearDeviceMetricsOverride");
     await page.command("Emulation.setEmulatedMedia", {media: "print"});
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.grid')).display"), "none");
+    assert.equal(await page.evaluate("getComputedStyle(byId('device-tools')).display"), "none");
     assert.notEqual(await page.evaluate("getComputedStyle(byId('quick-reference')).display"), "none");
     const {data} = await page.command("Page.printToPDF");
     assert.equal(Buffer.from(data, "base64").subarray(0, 5).toString(), "%PDF-");
     await page.command("Emulation.setEmulatedMedia", {media: ""});
+    await page.evaluate("document.querySelector('[aria-controls=quick-reference]').click()");
+    assert.equal(await page.evaluate("byId('quick-reference').hidden || !byId('connection').hidden"), false);
   } finally {
     await new Promise(resolve => {
       server.close(resolve);
@@ -231,8 +284,9 @@ async function verifyAP(page, source) {
   }
 }
 
-function installSerialMock(savedConfig) {
+function installSerialMock(savedConfig, status, startupEvents) {
   window.serialRequests = [];
+  const logs = [...startupEvents];
   let controller;
   const readable = new ReadableStream({start(stream) { controller = stream; }});
   const encoder = new TextEncoder();
@@ -240,10 +294,16 @@ function installSerialMock(savedConfig) {
     write(bytes) {
       const line = new TextDecoder().decode(bytes);
       if (!line.startsWith("@JSON ") || !line.endsWith("\n")) throw new Error("Incorrect serial framing.");
-      const {id, cmd, config} = JSON.parse(line.slice(6));
-      window.serialRequests.push({id, cmd, config});
-      const reply = cmd === "get_status" ? {id, ok: true, status: {version: 1, mode: "watch"}} :
-        {id, ok: true, config: config ? {...savedConfig, defaultRange: config.defaultRange} : savedConfig};
+      const {id, cmd, config, name} = JSON.parse(line.slice(6));
+      window.serialRequests.push({id, cmd, config, name});
+      let result;
+      if (cmd === "get_status") result = {status: {...status, mode: "watch"}};
+      else if (cmd === "get_logs") result = {logs};
+      else if (cmd === "device_test") {
+        if (name !== "haptic") throw new Error("Unexpected device test.");
+        logs.push({uptimeSeconds: 390, event: "Vibration test started"});
+      } else result = {config: config ? {...savedConfig, defaultRange: config.defaultRange} : savedConfig};
+      const reply = {id, ok: true, ...result};
       const unrelated = {id: id + 100, ok: false};
       const framed = "boot line\r\n@JSON " + JSON.stringify(unrelated) + "\r\n@JSON " + JSON.stringify(reply) + "\r\n";
       controller.enqueue(encoder.encode(framed.slice(0, -9)));
@@ -258,7 +318,7 @@ function installSerialMock(savedConfig) {
 
 async function verifySerial(page) {
   await page.command("Page.addScriptToEvaluateOnNewDocument", {
-    source: "(" + installSerialMock.toString() + ")(" + JSON.stringify(fixture) + ")"
+    source: "(" + installSerialMock.toString() + ")(" + [fixture, statusFixture, initialEvents].map(item => JSON.stringify(item)).join(",") + ")"
   });
   await page.command("Page.navigate", {url: companion.href});
   await page.wait("location.protocol === 'file:' && document.querySelector('#overview')?.children.length === 7");
@@ -270,8 +330,18 @@ async function verifySerial(page) {
     [1, "get_status"], [2, "get_config"], [3, "set_config"]
   ]);
   assert.equal(await page.evaluate("serialRequests.at(-1).config.defaultRange"), "3M");
+  await page.evaluate("document.querySelector('[aria-controls=device-tools]').click()");
+  await page.wait("byId('device-message').textContent === 'Status and logs refreshed.'");
+  assert.match(await page.evaluate("byId('device-status').textContent"), /Watch modeWatch.*Market connectionConnected/);
+  await page.evaluate("document.querySelector('[data-test=haptic]').click()");
+  await page.wait("byId('device-log').firstElementChild?.textContent.includes('Vibration test started') && !byId('refresh-device').disabled");
+  assert.match(await page.evaluate("byId('test-message').textContent"), /test started.*brief pulse/);
+  assert.deepEqual(await page.evaluate("serialRequests.slice(3).map(job => [job.cmd, job.name || null])"), [
+    ["get_status", null], ["get_logs", null], ["device_test", "haptic"], ["get_logs", null]
+  ]);
   await page.evaluate("byId('disconnect-usb').click()");
   await page.wait("byId('connection-state').textContent === 'Offline preview'");
+  assert.equal(await page.evaluate("byId('device-status').hidden && byId('device-log').hidden && document.querySelector('[data-test=haptic]').disabled"), true);
 }
 
 if (typeof WebSocket !== "function") throw new Error("Node.js 22.4 or later is required.");
@@ -295,9 +365,9 @@ try {
     return openPage(profile);
   }, "headless browser startup");
   await verifyAP(page, await readFile(companion));
-  console.log("PASS setup Wi-Fi, ordered import, mobile layout, interactive previews, and print");
+  console.log("PASS setup Wi-Fi, ordered import, mobile layout, interactive previews, device tools, and print");
   await verifySerial(page);
-  console.log("PASS USB setup in watch mode, split serial replies, save, and disconnect");
+  console.log("PASS USB setup in watch mode, split serial replies, save, device tools, and disconnect");
   assert.deepEqual(page.exceptions, []);
 } finally {
   page?.socket.close();

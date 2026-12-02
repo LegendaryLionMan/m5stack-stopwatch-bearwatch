@@ -49,6 +49,9 @@ std::array<std::array<uint32_t, kHistoryRangeCount>, kAssetCount> historyFailure
 size_t nextQuoteStart = 0;
 lv_obj_t* portalPanel = nullptr;
 lv_obj_t* portalText = nullptr;
+lv_obj_t* diagnosticPattern = nullptr;
+uint32_t testUntil = 0;
+uint32_t telemetryDue = 0;
 
 bool passed(uint32_t now, uint32_t deadline) {
     return !deadline || static_cast<int32_t>(now - deadline) >= 0;
@@ -157,10 +160,104 @@ void buildPortalOverlay() {
     lv_obj_add_flag(portalPanel, LV_OBJ_FLAG_HIDDEN);
 }
 
+const char* sourceLabel(device::Provider provider) {
+    switch (provider) {
+        case device::Provider::Coinbase: return "Coinbase spot";
+        case device::Provider::Twelve: return "Twelve Data";
+        case device::Provider::Eod: return "EODHD";
+        case device::Provider::None: return nullptr;
+    }
+    return nullptr;
+}
+
+void buildDiagnosticPattern() {
+    diagnosticPattern = lv_obj_create(lv_layer_top());
+    lv_obj_set_size(diagnosticPattern, LV_PCT(100), LV_PCT(100));
+    lv_obj_center(diagnosticPattern);
+    lv_obj_set_style_radius(diagnosticPattern, 0, 0);
+    lv_obj_set_style_border_width(diagnosticPattern, 0, 0);
+    lv_obj_set_style_pad_all(diagnosticPattern, 0, 0);
+    lv_obj_set_style_bg_color(diagnosticPattern, lv_color_hex(0x080B10), 0);
+    lv_obj_set_scrollable(diagnosticPattern, false);
+    auto* title = lv_label_create(diagnosticPattern);
+    lv_label_set_text(title, "DISPLAY TEST");
+    lv_obj_set_style_text_color(title, lv_color_hex(0xFFFFFF), 0);
+    lv_obj_set_style_text_font(title, &lv_font_montserrat_22, 0);
+    lv_obj_align(title, LV_ALIGN_CENTER, 0, -88);
+    constexpr uint32_t colors[] = {0xFF3030, 0x32E849, 0x3465FF, 0xFFFFFF};
+    for (unsigned i = 0; i < 4; ++i) {
+        auto* swatch = lv_obj_create(diagnosticPattern);
+        lv_obj_remove_style_all(swatch);
+        lv_obj_set_size(swatch, 72, 116);
+        lv_obj_align(swatch, LV_ALIGN_CENTER, -114 + static_cast<int>(i) * 76, 0);
+        lv_obj_set_style_bg_color(swatch, lv_color_hex(colors[i]), 0);
+        lv_obj_set_style_bg_opa(swatch, LV_OPA_COVER, 0);
+        lv_obj_set_scrollable(swatch, false);
+    }
+    lv_obj_set_hidden(diagnosticPattern, true);
+}
+
+device::DeviceTestResult testDevice(device::DeviceTest test) {
+    if (!passed(nowMs, testUntil) || app.ringing()) return device::DeviceTestResult::Busy;
+    if (test == device::DeviceTest::Speaker && !watch::hw::speaker_available())
+        return device::DeviceTestResult::Unavailable;
+    active();
+    switch (test) {
+        case device::DeviceTest::Display:
+            lv_obj_move_foreground(diagnosticPattern);
+            lv_obj_set_hidden(diagnosticPattern, false);
+            testUntil = nowMs + 3000;
+            break;
+        case device::DeviceTest::Haptic:
+            watch::hw::trigger_haptic_pulse(260);
+            testUntil = nowMs + 450;
+            break;
+        case device::DeviceTest::Speaker:
+            watch::hw::trigger_tone(740, 220);
+            testUntil = nowMs + 450;
+            break;
+    }
+    return device::DeviceTestResult::Started;
+}
+
+void serviceDiagnostics() {
+    if (testUntil && passed(nowMs, testUntil)) {
+        lv_obj_set_hidden(diagnosticPattern, true);
+        testUntil = 0;
+    }
+    if (!passed(nowMs, telemetryDue)) return;
+    telemetryDue = nowMs + 1000;
+    device::DeviceDiagnostics diagnostic;
+    diagnostic.batteryPercent = M5.Power.getBatteryLevel();
+    diagnostic.imuAvailable = watch::hw::imu_available();
+#ifndef BEAR_WATCH_QA
+    auto source = device::Provider::None;
+    for (const auto id : app.order()) {
+        const auto current = device::provider(app.market().instrument(id), config);
+        if (current != device::Provider::None) {
+            if (source == device::Provider::None) source = current;
+            else if (source != current) diagnostic.feed = "Multiple feeds";
+        }
+        const auto& state = app.market().state(id);
+        if (state.quote) {
+            ++diagnostic.quoteCount;
+            diagnostic.latestQuoteUtc = std::max(diagnostic.latestQuoteUtc, state.quote->timestamp);
+        }
+    }
+    if (!diagnostic.feed) {
+        diagnostic.feed = sourceLabel(source);
+        if (!diagnostic.feed) diagnostic.feed = "No live feed";
+    }
+#endif
+    device::setDeviceDiagnostics(diagnostic);
+}
+
 void refreshFeedTypes() {
     for (const auto id : app.order()) {
         auto inst = app.market().instrument(id);
         inst.feed = device::feed(inst, config);
+        const char* source = sourceLabel(device::provider(inst, config));
+        inst.sourceLabel = source ? source : "";
         app.market().setInstrument(id, std::move(inst));
     }
 }
@@ -223,13 +320,19 @@ void serviceHotspot() {
 
 #ifndef BEAR_WATCH_QA
 bool configured() {
-    return !config.ssid.empty() && device::rosterWithinBudget(config) &&
-        (!config.twelveData.empty() || !config.eodhd.empty());
+    if (config.ssid.empty() || !device::rosterWithinBudget(config)) return false;
+    return std::any_of(app.order().begin(), app.order().end(), [](AssetId id) {
+        return device::provider(app.market().instrument(id), config) != device::Provider::None;
+    });
 }
 
 void applyBatch(device::Result& result) {
     if (result.generation != generation) return;
+    const bool previous = linked;
     linked = result.connected && result.validTime;
+    if (linked != previous) {
+        device::logDeviceEvent(linked ? device::DeviceEvent::MarketOnline : device::DeviceEvent::MarketOffline);
+    }
     wifiFailure = !linked || result.throttled;
     Timestamp utc = linked ? static_cast<Timestamp>(time(nullptr)) : 0;
     if (wifiFailure) {
@@ -419,6 +522,7 @@ void setup() {
     M5.BtnB.setHoldThresh(1500);
     bear::ui::init(touch);
     buildPortalOverlay();
+    buildDiagnosticPattern();
     config = defaultConfig();
     device::loadSettings(config);
     Resume restored;
@@ -431,10 +535,11 @@ void setup() {
     WiFi.persistent(false);
     device::initQuotes();
 #ifdef BEAR_WATCH_QA
-    device::beginSetup(&config, updateSettings, qaCommand);
+    device::beginSetup(&config, updateSettings, qaCommand, testDevice);
 #else
-    device::beginSetup(&config, updateSettings);
+    device::beginSetup(&config, updateSettings, nullptr, testDevice);
 #endif
+    device::logDeviceEvent(device::DeviceEvent::Boot);
     ready = true;
 }
 
@@ -447,6 +552,7 @@ void loop() {
     watch::hw::poll_display();
     pollControls();
     serviceHotspot();
+    serviceDiagnostics();
 #ifdef BEAR_WATCH_QA
     const auto utc = static_cast<Timestamp>(1796659200 + nowMs / 1000);
     device::serviceSetup(true, true);
@@ -469,8 +575,10 @@ void loop() {
             M5.Display.setBrightness(160);
         }
     }
-    if (app.resumeDue(nowMs) && !device::saveResume(app.resume()))
+    if (app.resumeDue(nowMs) && !device::saveResume(app.resume())) {
+        device::logDeviceEvent(device::DeviceEvent::ResumeSaveFailed);
         Serial.println("[nvs] session save failed");
+    }
     const auto draw = micros();
     if (app.paint()) watch::bench::record_draw(micros() - draw, 2);
     const auto refresh = micros();

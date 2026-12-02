@@ -267,6 +267,8 @@ void stop_all_feedback() {
   }
 }
 
+bool speaker_available() { return s_speaker_ready && s_settings.speaker_enabled; }
+
 bool imu_available() {
   return s_imu_ready;
 }

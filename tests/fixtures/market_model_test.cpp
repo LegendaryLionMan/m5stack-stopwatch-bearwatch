@@ -1,8 +1,10 @@
+#include "hw/coinbase.h"
 #include "market/fixtures.h"
 
 #include <algorithm>
 #include <cassert>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <utility>
 
@@ -178,6 +180,48 @@ void alarmFreshnessAndSessionBreaks() {
     assert(decimals.alarmSettings().windowMinutes == AlarmSettings::kMinWindowMinutes);
 }
 
+void coinbaseTradeTime() {
+#ifdef _WIN32
+    const auto configuredTimeZone = _putenv_s("TZ", "UTC0");
+    _tzset();
+#else
+    const auto configuredTimeZone = setenv("TZ", "UTC0", 1);
+    tzset();
+#endif
+    assert(configuredTimeZone == 0);
+
+    using device::coinbase::tradeTime;
+    assert(tradeTime("2026-12-02T15:00:00Z") == kOpen);
+    assert(tradeTime("2026-12-02T15:00:00.123456789Z") == kOpen);
+    assert(tradeTime("2024-02-29T00:00:00Z") == 1709164800);
+    for (const auto* malformed : {"", "2026-12-02T15:00:00", "2026-12-02T15:00:00.Z",
+                                  "2026-12-02T15:00:00.1xZ", "2026-12-02T15:00:00+00:00",
+                                  "2026-02-29T15:00:00Z", "2026-12-02T15:00:60Z",
+                                  "2026-12-02T24:00:00Z"}) {
+        assert(tradeTime(malformed) == 0);
+    }
+}
+
+void liveDisplayOnly() {
+    MarketModel model;
+    auto asset = model.instrument(kBitcoin);
+    asset.feed = FeedType::LiveDisplayOnly;
+    asset.sourceLabel = "Coinbase spot";
+    model.setInstrument(kBitcoin, asset);
+    assert(!poll(model, kBitcoin, 100, kOpen));
+    assert(!poll(model, kBitcoin, 120, kOpen + 300));
+    assert(!model.lastAlarm());
+    assert(model.quoteState(kBitcoin, kOpen + 300) == QuoteState::Fresh);
+    assert(model.quoteState(kBitcoin, kOpen + 900) == QuoteState::Stale);
+    assert(model.setHistory(kBitcoin, HistoryRange::Day,
+                            {{kOpen, 100, 120, 98, 118}}, kOpen + 300));
+
+    asset.sourceLabel = "Twelve Data";
+    model.setInstrument(kBitcoin, asset);
+    assert(!model.state(kBitcoin).quote);
+    assert(model.history(kBitcoin, HistoryRange::Day).empty());
+}
+
 void fixtureCoverage() {
     for (unsigned raw = 0; raw < static_cast<unsigned>(AssetId::Extra1); ++raw) {
         const auto id = static_cast<AssetId>(raw);
@@ -202,6 +246,8 @@ int main() {
     alarmExtremesAndCooldown();
     dailyCloseFallback();
     alarmFreshnessAndSessionBreaks();
+    coinbaseTradeTime();
+    liveDisplayOnly();
     fixtureCoverage();
     std::puts("Market model tests passed");
 }

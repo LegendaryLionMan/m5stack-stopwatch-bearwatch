@@ -1,6 +1,6 @@
 # Bear Watch setup
 
-[Open the setup companion](../companion/quick-reference.html) on a computer. You can edit its watchlist and try the display controls before connecting a watch. The same companion opens over the watch’s setup Wi-Fi.
+[Open the companion](../companion/quick-reference.html) on a computer. In **Configure Watch**, you can edit the watchlist and try the display controls before connecting a watch. The same companion opens over the watch’s setup Wi-Fi.
 
 ## Connect
 
@@ -10,6 +10,12 @@
 The companion loads the saved configuration after either connection. Enter a network name and password to let the watch connect to your Wi-Fi during normal use. If you change the network name, enter the new network’s password unless it is an open network. Enter the Twelve Data and EODHD keys for the corresponding feeds. A blank secret keeps its saved value for the current network or provider. Use its clear checkbox to remove it. The companion shows only whether each secret is saved.
 
 Select **Save to watch**, wait for confirmation, and hold the right button again if setup Wi-Fi is open.
+
+## Live status and device tests
+
+Connect by USB or setup Wi-Fi and open **Live Status & Logs**. **Refresh status and logs** updates the watch mode, market connection, quote feed and timestamps when available, battery, motion sensor, uptime, and free heap. When connected over setup Wi-Fi, the watch pauses its ordinary market connection. Use USB in watch mode to observe the live feed.
+
+**Test display** shows red, green, blue, and white bars for three seconds. **Test vibration** runs a brief pulse, and **Test speaker** plays a short tone. Watch, feel, or listen for the result. Acknowledgement in the companion confirms that the watch started the test. The **Recent device events** list keeps up to 16 events from this boot, timed from startup. It uses fixed event names and omits network names, setup codes, passwords, provider keys, and prices.
 
 ## Import and arrange the watchlist
 
@@ -29,7 +35,7 @@ The importer recognizes the US venue codes XNAS, XNGS, XNYS, XASE, BATS and ARCX
 
 ## Display and alarm
 
-Choose **1D**, **1W**, **3M**, or **1Y** as the default chart range. Adjust the gain and loss colors and the optional absolute-change, venue, and sparkline fields. The previews use illustrative prices and update with your settings. On the watch, price and signed daily percentage are always visible when available.
+Choose **1D**, **1W**, **3M**, or **1Y** as the default chart range. The default **Split Signal** palette uses fluorescent blue for gains and light red for losses. Choose **Alternate** or **Custom** to change the palette. Use the display controls to show absolute change, venue, and sparklines. The previews use illustrative prices and update with your settings. On the watch, price and signed daily percentage are always visible when available.
 
 The movement alarm covers a rise or fall of the configured magnitude. The threshold supports 0.1% to 50% and the rolling lookback supports 10 to 60 minutes. Sound is optional. An alarm brings the triggering instrument’s chart forward. Either physical button silences the alarm.
 
@@ -42,4 +48,4 @@ The movement alarm covers a rise or fall of the configured magnitude. The thresh
 - Press either button to wake a dimmed screen.
 - Hold **right** for 1.5 seconds to enter or leave setup.
 
-Select **Print reference** in the companion to print only the quick-reference card. The card contains no setup codes or secrets.
+Open **Quick Reference Card** for the controls on screen, or select **Print reference** to print the card.

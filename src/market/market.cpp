@@ -168,7 +168,7 @@ void MarketModel::setInstrument(AssetId id, Instrument asset) {
     if (index(id) >= kAssetCount) return;
     asset = normalized(std::move(asset));
     Instrument& old = instruments_[index(id)];
-    if (!sameInstrument(old, asset)) {
+    if (!sameInstrument(old, asset) || old.sourceLabel != asset.sourceLabel) {
         states_[index(id)] = {};
         alarms_[index(id)] = {};
         if (lastAlarm_ && lastAlarm_->asset == id) lastAlarm_.reset();
@@ -241,7 +241,8 @@ QuoteState MarketModel::quoteState(AssetId id, Timestamp now) const {
     if (current.lastRequestFailed) return QuoteState::Failed;
     const auto age = quoteAge(id, now);
     if (!age || *age >= kQuoteStaleAfter) return QuoteState::Stale;
-    if (instrument(id).feed != FeedType::Realtime) return QuoteState::Delayed;
+    const auto feed = instrument(id).feed;
+    if (feed == FeedType::Delayed || feed == FeedType::EndOfDay) return QuoteState::Delayed;
     return QuoteState::Fresh;
 }
 

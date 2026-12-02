@@ -7,11 +7,14 @@
 #include <WebServer.h>
 #include <WiFi.h>
 #include <esp_system.h>
+#include <esp_timer.h>
+#include <array>
 #include <cstring>
 
 namespace bear::device {
 namespace {
 constexpr size_t kMaxRequest = 4096;
+constexpr size_t kMaxEvents = 16;
 constexpr char kSerialPrefix[] = "@JSON ";
 #ifdef BEAR_WATCH_QA
 constexpr char kNamespace[] = "bearwatchqa";
@@ -24,11 +27,78 @@ Hotspot access;
 const Config* settings = nullptr;
 SettingsHandler updateSettings = nullptr;
 QaHandler qaHandler = nullptr;
+DeviceTestHandler testHandler = nullptr;
+DeviceDiagnostics deviceStatus;
+struct LogEntry {
+    uint32_t uptimeSeconds;
+    DeviceEvent event;
+};
+// The application loop records and reads events. Only fixed labels enter this ring.
+std::array<LogEntry, kMaxEvents> deviceLog = {};
+size_t nextEvent = 0;
+size_t eventCount = 0;
 bool active = false;
 bool isOnline = false;
 bool isConfigured = false;
 std::string line;
 bool discardSerialLine = false;
+
+uint32_t uptimeSeconds() { return static_cast<uint32_t>(esp_timer_get_time() / 1000000); }
+
+const char* eventLabel(DeviceEvent event) {
+    switch (event) {
+        case DeviceEvent::Boot: return "Watch started";
+        case DeviceEvent::HotspotStarted: return "Setup Wi-Fi started";
+        case DeviceEvent::HotspotStopped: return "Setup Wi-Fi stopped";
+        case DeviceEvent::HotspotFailed: return "Setup Wi-Fi could not start";
+        case DeviceEvent::MarketOnline: return "Market connection became available";
+        case DeviceEvent::MarketOffline: return "Market connection went offline";
+        case DeviceEvent::SettingsSaved: return "Settings saved";
+        case DeviceEvent::SettingsSaveFailed: return "Settings could not be saved";
+        case DeviceEvent::ResumeSaveFailed: return "Watch session could not be saved";
+        case DeviceEvent::DisplayTest: return "Display test started";
+        case DeviceEvent::HapticTest: return "Vibration test started";
+        case DeviceEvent::SpeakerTest: return "Speaker test started";
+    }
+    return "Unknown event";
+}
+
+void writeLogs(JsonArray logs) {
+    const size_t oldest = (nextEvent + kMaxEvents - eventCount) % kMaxEvents;
+    for (size_t offset = 0; offset < eventCount; ++offset) {
+        const auto& entry = deviceLog[(oldest + offset) % kMaxEvents];
+        auto item = logs.add<JsonObject>();
+        item["uptimeSeconds"] = entry.uptimeSeconds;
+        item["event"] = eventLabel(entry.event);
+    }
+}
+
+const char* runDeviceTest(JsonObjectConst body) {
+    const char* name = body["name"] | "";
+    DeviceTest test;
+    DeviceEvent event;
+    if (strcmp(name, "display") == 0) {
+        test = DeviceTest::Display;
+        event = DeviceEvent::DisplayTest;
+    } else if (strcmp(name, "haptic") == 0) {
+        test = DeviceTest::Haptic;
+        event = DeviceEvent::HapticTest;
+    } else if (strcmp(name, "speaker") == 0) {
+        test = DeviceTest::Speaker;
+        event = DeviceEvent::SpeakerTest;
+    } else {
+        return "invalid_test";
+    }
+    if (!testHandler) return "test_unavailable";
+    switch (testHandler(test)) {
+        case DeviceTestResult::Started:
+            logDeviceEvent(event);
+            return nullptr;
+        case DeviceTestResult::Busy: return "test_busy";
+        case DeviceTestResult::Unavailable: return "test_unavailable";
+    }
+    return "test_unavailable";
+}
 
 void randomCode(char* out, size_t length) {
     constexpr char alphabet[] = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -60,14 +130,36 @@ void respond(const char* command, JsonObjectConst body, JsonObject output) {
         status["mode"] = active ? "setup" : "watch";
         status["online"] = isOnline;
         status["configured"] = isConfigured;
-    } else if (strcmp(command, "set_config") == 0) {
-        std::string error;
-        Config next;
-        if (!applySettings(body["config"].as<JsonObjectConst>(), *settings, next, error) ||
-            !updateSettings(std::move(next), error)) {
+        status["deviceTools"] = true;
+        status["deviceTests"] = testHandler != nullptr;
+        status["uptimeSeconds"] = uptimeSeconds();
+        status["heapFreeBytes"] = ESP.getFreeHeap();
+        status["imuAvailable"] = deviceStatus.imuAvailable;
+        if (deviceStatus.batteryPercent >= 0 && deviceStatus.batteryPercent <= 100)
+            status["batteryPercent"] = deviceStatus.batteryPercent;
+        if (deviceStatus.feed) status["feed"] = deviceStatus.feed;
+        status["quoteCount"] = deviceStatus.quoteCount;
+        if (deviceStatus.latestQuoteUtc > 0) status["latestQuoteUtc"] = deviceStatus.latestQuoteUtc;
+    } else if (strcmp(command, "get_logs") == 0) {
+        writeLogs(output["logs"].to<JsonArray>());
+    } else if (strcmp(command, "device_test") == 0) {
+        if (const char* error = runDeviceTest(body)) {
             output["error"] = error;
             return;
         }
+    } else if (strcmp(command, "set_config") == 0) {
+        std::string error;
+        Config next;
+        if (!applySettings(body["config"].as<JsonObjectConst>(), *settings, next, error)) {
+            output["error"] = error;
+            return;
+        }
+        if (!updateSettings(std::move(next), error)) {
+            logDeviceEvent(DeviceEvent::SettingsSaveFailed);
+            output["error"] = error;
+            return;
+        }
+        logDeviceEvent(DeviceEvent::SettingsSaved);
         encodeSettings(output["config"].to<JsonObject>(), *settings);
     } else {
         output["error"] = "unknown_command";
@@ -94,6 +186,7 @@ void api(const char* command, bool write = false) {
     respond(command, input.as<JsonObjectConst>(), output.to<JsonObject>());
     String payload;
     serializeJson(output, payload);
+    server.sendHeader("Cache-Control", "no-store");
     server.send(output["ok"].as<bool>() ? 200 : 400, "application/json", payload);
 }
 
@@ -143,8 +236,9 @@ bool writeBlob(const char* key, const JsonDocument& data) {
 }
 }  // namespace
 
-void beginSetup(const Config* config, SettingsHandler handler, QaHandler qa) {
+void beginSetup(const Config* config, SettingsHandler handler, QaHandler qa, DeviceTestHandler test) {
     qaHandler = qa;
+    testHandler = test;
     settings = config;
     updateSettings = handler;
     const char* headers[] = {"X-Setup-Token"};
@@ -155,6 +249,8 @@ void beginSetup(const Config* config, SettingsHandler handler, QaHandler qa) {
         else server.send(403, "text/plain", "Setup hotspot only.");
     });
     server.on("/api/status", HTTP_GET, [] { api("get_status"); });
+    server.on("/api/logs", HTTP_GET, [] { api("get_logs"); });
+    server.on("/api/test", HTTP_POST, [] { api("device_test", true); });
     server.on("/api/config", HTTP_GET, [] { api("get_config"); });
     server.on("/api/config", HTTP_POST, [] { api("set_config", true); });
     server.onNotFound([] {
@@ -164,6 +260,24 @@ void beginSetup(const Config* config, SettingsHandler handler, QaHandler qa) {
             server.send(302, "text/plain", "");
         }
     });
+}
+
+void setDeviceDiagnostics(const DeviceDiagnostics& diagnostics) {
+    deviceStatus = diagnostics;
+    deviceStatus.feed = nullptr;
+    if (!diagnostics.feed) return;
+    for (const char* label : {"Coinbase spot", "Twelve Data", "EODHD", "Multiple feeds", "No live feed"}) {
+        if (strcmp(diagnostics.feed, label) == 0) {
+            deviceStatus.feed = label;
+            return;
+        }
+    }
+}
+
+void logDeviceEvent(DeviceEvent event) {
+    deviceLog[nextEvent] = {uptimeSeconds(), event};
+    nextEvent = (nextEvent + 1) % kMaxEvents;
+    if (eventCount < kMaxEvents) ++eventCount;
 }
 
 void serviceSetup(bool online, bool configured) {
@@ -193,11 +307,13 @@ bool startHotspot() {
     if (!WiFi.softAP(access.ssid, access.password)) {
         WiFi.mode(WIFI_OFF);
         access = {};
+        logDeviceEvent(DeviceEvent::HotspotFailed);
         return false;
     }
     dns.start(53, "*", WiFi.softAPIP());
     server.begin();
     active = true;
+    logDeviceEvent(DeviceEvent::HotspotStarted);
     return true;
 }
 
@@ -208,6 +324,7 @@ void stopHotspot() {
     WiFi.mode(WIFI_OFF);
     access = {};
     active = false;
+    logDeviceEvent(DeviceEvent::HotspotStopped);
 }
 
 bool hotspotActive() { return active; }

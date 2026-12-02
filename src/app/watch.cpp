@@ -131,6 +131,10 @@ void Watch::configure(const Config& config) {
             const auto available = std::find(used.begin(), used.end(), false);
             slot = static_cast<AssetId>(available - used.begin());
             *available = true;
+        } else {
+            const auto& prior = market_.instrument(slot);
+            items[index].feed = prior.feed;
+            items[index].sourceLabel = prior.sourceLabel;
         }
         market_.setInstrument(slot, std::move(items[index]));
     }
@@ -291,10 +295,10 @@ bool Watch::paint() {
     dirty_ = false;
     ui::Frame frame;
     frame.screen = boot_ ? ui::Screen::Boot : ticker_ ? ui::Screen::Ticker : ui::Screen::Chart;
-    frame.palette.up = config_.palette == "alternate" ? 0x62DEFF :
-                        config_.palette == "custom" ? config_.upColor : 0x63E5AD;
-    frame.palette.down = config_.palette == "alternate" ? 0xFFC166 :
-                          config_.palette == "custom" ? config_.downColor : 0xFF7483;
+    frame.palette.up = config_.palette == "alternate" ? kAlternateGainColor :
+                        config_.palette == "custom" ? config_.upColor : kGainColor;
+    frame.palette.down = config_.palette == "alternate" ? kAlternateLossColor :
+                          config_.palette == "custom" ? config_.downColor : kLossColor;
     frame.selectedRange = range_;
     frame.dimmed = dimmed_;
     frame.tickerShowsVenue = config_.venue;
@@ -318,7 +322,8 @@ bool Watch::paint() {
     std::string title = asset.name;
     if (config_.venue) {
         if (!title.empty()) title += " / ";
-        title += asset.venue + (asset.currency.empty() ? "" : " / " + asset.currency);
+        title += (asset.sourceLabel.empty() ? asset.venue : asset.sourceLabel) +
+                 (asset.currency.empty() ? "" : " / " + asset.currency);
     }
     frame.symbol = asset.ticker.c_str();
     frame.name = title.c_str();
@@ -397,7 +402,7 @@ bool Watch::paint() {
             auto& row = frame.ticker[i];
             row.symbol = item.ticker.c_str();
             row.name = item.name.c_str();
-            row.venue = item.venue.c_str();
+            row.venue = item.sourceLabel.empty() ? item.venue.c_str() : item.sourceLabel.c_str();
             tickerPrices[i] = priceLabel(itemQuote ? itemQuote->price : 0);
             tickerChanges[i] = changeLabel(itemQuote, config_.absoluteChange);
             row.price = tickerPrices[i].c_str();

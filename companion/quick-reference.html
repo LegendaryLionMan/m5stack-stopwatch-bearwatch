@@ -4,35 +4,45 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Bear Watch · Setup</title>
+<title>Bear Watch · Companion</title>
 <style>
-:root{color-scheme:dark;--page:#101213;--panel:#191c1c;--raised:#212525;--line:#353a38;--text:#f1f1e7;--muted:#aeb6ad;--accent:#e8b662;--up:#63e5ad;--down:#ff7483;font-family:system-ui,sans-serif;font-size:16px}
-*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);line-height:1.5}a{color:var(--accent)}main{max-width:1090px;margin:auto;padding:36px 24px 64px}header{display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:26px}h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.05;letter-spacing:-.05em}h2{font-size:1.18rem;line-height:1.25}h3{font-size:.95rem;line-height:1.25}header p,.hint,small{color:var(--muted)}header p{margin-top:7px}.grid{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);align-items:start;gap:20px}.stack{display:grid;gap:16px}.panel{padding:18px;background:var(--panel);border:1px solid var(--line);border-radius:13px}.panel h2{margin-bottom:11px}.panel p+p{margin-top:6px}.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.controls+.controls,.controls+.hint,.hint+.controls{margin-top:10px}.hint,small{font-size:.85rem}button,input,textarea,select{font:inherit}button,input:not([type=checkbox]),textarea,select{min-height:40px;border:1px solid #4a504d;border-radius:7px;color:var(--text);background:var(--raised)}button{padding:6px 12px;font-weight:650;cursor:pointer}button:hover:not(:disabled){border-color:var(--accent)}button:disabled{cursor:default;opacity:.48}button.primary{background:var(--accent);color:#251b0c;border-color:var(--accent)}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}input:not([type=checkbox]),textarea,select{padding:7px 10px;min-width:0}input[type=color]{width:100%;padding:4px}textarea{resize:vertical;width:100%;display:block;min-height:92px}label:not(.check){display:grid;gap:4px;font-weight:600}label small{font-weight:400}.check{display:flex;align-items:center;gap:7px;min-height:36px}input[type=checkbox]{accent-color:var(--accent);width:17px;height:17px;margin:0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.form-grid .span{grid-column:1/-1}fieldset{padding:0;margin:10px 0 0;border:0;min-inline-size:0}legend{font-weight:650;margin-bottom:3px}.banner{padding:12px 15px;background:#20241f;border:1px solid #435342;border-radius:8px;margin-bottom:18px}.banner.error{background:#312122;border-color:#734548}.token{max-width:12em}.inventory{list-style:none;padding:0;margin:10px 0}.inventory li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0 4px 8px;border-bottom:1px solid var(--line)}.inventory .row-controls{display:flex;gap:4px}.inventory button{min-height:32px;padding:3px 8px}.inventory code{color:var(--muted);font-size:.76rem;margin-left:5px}.review{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:7px}.review ul{padding-left:20px;margin:5px 0 0}.review .controls{margin-top:6px}.previews{position:sticky;top:18px}.preview{overflow:hidden;background:#121717;border:1px solid #404844;border-radius:10px;padding:11px;font-family:ui-monospace,Consolas,monospace}.preview+.preview{margin-top:12px}.preview-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px;padding-bottom:7px;border-bottom:1px solid var(--line);font-size:.75rem;letter-spacing:.06em;color:var(--muted)}.preview-head h3{color:var(--text);font-size:.8rem}.screen{display:grid;gap:3px;max-height:102px;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#535d57 transparent}.screen.with-absolute{max-height:132px}.screen.with-absolute button{min-height:42px}.screen .delta small{display:block;color:inherit;margin-left:0}.screen button{font:inherit;font-size:.83rem;padding:3px 6px;min-height:32px;border-color:transparent;background:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(4.2em,auto) minmax(0,64px);align-items:center;gap:6px;text-align:left}.screen button[aria-current=true]{background:#282e2a;border-color:#4c5950}.screen button span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.screen button small{margin-left:4px;font-size:.68rem}.screen.no-lines button{grid-template-columns:minmax(0,1fr) auto minmax(4.2em,auto)}.screen .no-data{padding:12px 6px;color:var(--muted);font-size:.8rem}.positive{color:var(--up)}.negative{color:var(--down)}.quote{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin:4px 0 0}.quote strong{font-size:1.22rem}.quote small{display:block}.ranges{display:flex;gap:4px;margin-top:7px}.ranges button{flex:1;padding:3px 4px;font:inherit;font-size:.8rem;min-height:29px}.ranges button[aria-pressed=true]{color:#251b0c;background:var(--accent);border-color:var(--accent)}canvas{width:100%;height:auto;display:block}.save{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.reference{margin-top:22px}.reference ol{margin:6px 0 0;padding-left:22px}.reference dt{font-weight:700}.reference dd{margin:0 0 8px}.reference a{overflow-wrap:anywhere}[hidden]{display:none!important}footer{margin-top:16px;color:var(--muted);font-size:.82rem}
+:root{color-scheme:dark;--page:#101213;--panel:#191c1c;--raised:#212525;--line:#353a38;--text:#f1f1e7;--muted:#aeb6ad;--accent:#64e9ff;--on-accent:#101e2a;--up:#64e9ff;--down:#ff7b90;font-family:system-ui,sans-serif;font-size:16px}
+*{box-sizing:border-box}body{margin:0;background:var(--page);color:var(--text);line-height:1.5}a{color:var(--accent)}main{max-width:1090px;margin:auto;padding:36px 24px 64px}header{display:flex;align-items:center;justify-content:space-between;gap:18px;border-bottom:1px solid var(--line);padding-bottom:22px;margin-bottom:26px}h1,h2,h3,p{margin:0}h1{font-size:clamp(2rem,6vw,3.2rem);line-height:1.05;letter-spacing:-.05em}h2{font-size:1.18rem;line-height:1.25}h3{font-size:.95rem;line-height:1.25}header p,.hint,small{color:var(--muted)}header p{margin-top:7px}.grid{display:grid;grid-template-columns:minmax(0,1.04fr) minmax(0,1fr);align-items:start;gap:20px}.stack{display:grid;gap:16px}.panel{padding:18px;background:var(--panel);border:1px solid var(--line);border-radius:13px}.panel h2{margin-bottom:11px}.panel p+p{margin-top:6px}.controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.controls+.controls,.controls+.hint,.hint+.controls{margin-top:10px}.hint,small{font-size:.85rem}button,input,textarea,select{font:inherit}button,input:not([type=checkbox]),textarea,select{min-height:40px;border:1px solid #4a504d;border-radius:7px;color:var(--text);background:var(--raised)}button{padding:6px 12px;font-weight:650;cursor:pointer}button:hover:not(:disabled){border-color:var(--accent)}button:disabled{cursor:default;opacity:.48}button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}input:not([type=checkbox]),textarea,select{padding:7px 10px;min-width:0}input[type=color]{width:100%;padding:4px}textarea{resize:vertical;width:100%;display:block;min-height:92px}label:not(.check){display:grid;gap:4px;font-weight:600}label small{font-weight:400}.check{display:flex;align-items:center;gap:7px;min-height:36px}input[type=checkbox]{accent-color:var(--accent);width:17px;height:17px;margin:0}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.form-grid .span{grid-column:1/-1}fieldset{padding:0;margin:10px 0 0;border:0;min-inline-size:0}legend{font-weight:650;margin-bottom:3px}.banner{padding:12px 15px;background:#20241f;border:1px solid #435342;border-radius:8px;margin-bottom:18px}.banner.error{background:#312122;border-color:#734548}.token{max-width:12em}.inventory{list-style:none;padding:0;margin:10px 0}.inventory li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0 4px 8px;border-bottom:1px solid var(--line)}.inventory .row-controls{display:flex;gap:4px}.inventory button{min-height:32px;padding:3px 8px}.inventory code{color:var(--muted);font-size:.76rem;margin-left:5px}.review{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:7px}.review ul{padding-left:20px;margin:5px 0 0}.review .controls{margin-top:6px}.previews{position:sticky;top:18px}.preview{overflow:hidden;background:#121717;border:1px solid #404844;border-radius:10px;padding:11px;font-family:ui-monospace,Consolas,monospace}.preview+.preview{margin-top:12px}.preview-head{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:7px;padding-bottom:7px;border-bottom:1px solid var(--line);font-size:.75rem;letter-spacing:.06em;color:var(--muted)}.preview-head h3{color:var(--text);font-size:.8rem}.screen{display:grid;gap:3px;max-height:102px;overflow-y:auto;overscroll-behavior:contain;scrollbar-color:#535d57 transparent}.screen.with-absolute{max-height:132px}.screen.with-absolute button{min-height:42px}.screen .delta small{display:block;color:inherit;margin-left:0}.screen button{font:inherit;font-size:.83rem;padding:3px 6px;min-height:32px;border-color:transparent;background:none;display:grid;grid-template-columns:minmax(0,1fr) auto minmax(4.2em,auto) minmax(0,64px);align-items:center;gap:6px;text-align:left}.screen button[aria-current=true]{background:#282e2a;border-color:#4c5950}.screen button span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.screen button small{margin-left:4px;font-size:.68rem}.screen.no-lines button{grid-template-columns:minmax(0,1fr) auto minmax(4.2em,auto)}.screen .no-data{padding:12px 6px;color:var(--muted);font-size:.8rem}.positive{color:var(--up)}.negative{color:var(--down)}.quote{display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin:4px 0 0}.quote strong{font-size:1.22rem}.quote small{display:block}.ranges{display:flex;gap:4px;margin-top:7px}.ranges button{flex:1;padding:3px 4px;font:inherit;font-size:.8rem;min-height:29px}.ranges button[aria-pressed=true]{color:var(--on-accent);background:var(--accent);border-color:var(--accent)}canvas{width:100%;height:auto;display:block}.save{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.reference{margin-top:22px}.reference ol{margin:6px 0 0;padding-left:22px}.reference dt{font-weight:700}.reference dd{margin:0 0 8px}.reference a{overflow-wrap:anywhere}[hidden]{display:none!important}footer{margin-top:16px;color:var(--muted);font-size:.82rem}
 @media(max-width:780px){main{padding:20px 14px 40px}.grid{grid-template-columns:1fr}.previews{position:static}.preview-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.preview+.preview{margin-top:0}.screen button{grid-template-columns:minmax(0,1fr) auto minmax(3.4em,auto) minmax(0,40px);font-size:.74rem}}
 @media(max-width:550px){.preview-group{grid-template-columns:1fr}.form-grid{grid-template-columns:1fr}header{align-items:flex-start}.screen button{grid-template-columns:minmax(0,1fr) auto minmax(4.2em,auto) minmax(0,55px)}}
 @page{margin:17mm}@media print{body,main,.reference{background:#fff!important;color:#111!important}main{padding:0}header,.banner,.grid,footer,.no-print{display:none!important}.reference{font-size:11pt;border:none;margin:0;padding:0}.reference h2{font-size:20pt}.reference,.reference h3,.reference a,.reference small{color:#111!important}.reference dl,.reference ol{break-inside:avoid}}
 .identity{display:flex;align-items:center;gap:14px}.identity img{flex:none;image-rendering:auto}@media(max-width:550px){.identity{gap:9px}.identity img{width:38px;height:38px}}
+.menu{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}.menu button[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}.connection{margin-bottom:16px}.connection .hint,.tool-message{margin-top:9px}.tool-message.error{color:var(--down)}.diagnostic-status{display:grid;grid-template-columns:repeat(auto-fit,minmax(8em,1fr));gap:10px;margin:0 0 13px}.diagnostic-status div{min-width:0;border-left:2px solid var(--line);padding-left:8px}.diagnostic-status dt{font-size:.8rem;color:var(--muted)}.diagnostic-status dd{margin:2px 0 0;font-weight:650;overflow-wrap:anywhere}.device-log{padding-left:1.55em;margin:10px 0 0}.device-log li{padding:4px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}.device-log time{color:var(--muted);font-family:ui-monospace,Consolas,monospace;margin-right:.6em}
+@media print{#quick-reference[hidden]{display:block!important}}
 </style>
 </head>
 <body>
 <main>
 <header>
-  <div class="identity"><img id="bear-mark" width="58" height="58" alt="" src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAYAAABXAvmHAAABB0lEQVR42u2ZQQ7CMAwE+3X+hPgHn+AJXOGEhCpKHGd2m4It9VjvTuJWsbMsFRUV/xH38+nh0sG1XknVEO86iNY6oRJiSyul9y2ZAiKiF9aMJqMgevSampGXSIheraZm9AUCIqOTAqC2PlsaMgASYnSn0gAEBFFqqdp2lVDY17ektNleqBDwXiaxHSuAAiiAHwdQw474Ge4BHOef6QDwhsqxamQeyUd8u16aj/TcpDZPQeAAPeYJCBRgbax1vicgMICt1Y2YH4GQA3yCIMsJbREjEDbzGQgngGxilgWQTwGVv1LbCHNvAOv0eErzezU8lhuUQ5l3QVgv/Q5p3D3cnRakLq4rJokn7yA44JChxjEAAAAASUVORK5CYII="><div><h1>Bear Watch</h1><p>Set up your watch and preview its display.</p></div></div>
+  <div class="identity"><img id="bear-mark" width="58" height="58" alt="" src="data:image/png;base64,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"><div><h1>Bear Watch</h1><p>Companion</p></div></div>
   <button type="button" id="print">Print reference</button>
 </header>
-<div class="banner" id="message" role="status" aria-live="polite">Connect a watch to load and save its settings. You can preview changes offline.</div>
-<div class="grid">
+<nav class="menu no-print" aria-label="Companion menus">
+  <button type="button" aria-controls="quick-reference" aria-pressed="false">Quick Reference Card</button>
+  <button type="button" aria-controls="configure-watch" aria-pressed="true">Configure Watch</button>
+  <button type="button" aria-controls="device-tools" aria-pressed="false">Live Status &amp; Logs</button>
+</nav>
+<div id="connection" class="no-print">
+  <div class="banner" id="message" role="status" aria-live="polite">Connect a watch to load and save its settings. You can preview changes offline.</div>
+  <section class="panel connection" aria-labelledby="connection-title">
+    <h2 id="connection-title">Connect the watch</h2>
+    <div class="controls" id="usb-controls"><button type="button" id="connect-usb">Connect over USB</button><button type="button" id="disconnect-usb" hidden>Disconnect USB</button></div>
+    <form id="ap-form" class="controls" hidden>
+      <label for="token">Code on watch</label>
+      <input class="token" id="token" type="password" autocomplete="off" required aria-describedby="connection-guide">
+      <button type="submit" id="connect-ap">Connect to setup Wi-Fi</button>
+    </form>
+    <p class="hint" id="connection-state" role="status">Offline preview</p>
+    <p class="hint" id="connection-guide">Use a USB data cable with desktop Chrome or Edge. For setup Wi-Fi, hold the watch’s right button for 1.5 seconds while it is awake, then join the network shown on its screen.</p>
+  </section>
+</div>
+<div id="configure-watch" class="grid">
   <div class="stack">
-    <section class="panel" aria-labelledby="connection-title">
-      <h2 id="connection-title">Connect the watch</h2>
-      <div class="controls" id="usb-controls"><button type="button" id="connect-usb">Connect over USB</button><button type="button" id="disconnect-usb" hidden>Disconnect USB</button></div>
-      <form id="ap-form" class="controls" hidden>
-        <label for="token">Code on watch</label>
-        <input class="token" id="token" type="password" autocomplete="off" required aria-describedby="connection-guide">
-        <button type="submit" id="connect-ap">Connect to setup Wi-Fi</button>
-      </form>
-      <p class="hint" id="connection-guide">Use a USB data cable with desktop Chrome or Edge. For setup Wi-Fi, hold the watch’s right button for 1.5 seconds while it is awake, then join the network shown on its screen.</p>
-    </section>
     <form id="settings" class="stack" autocomplete="off">
       <section class="panel" aria-labelledby="list-title">
         <h2 id="list-title">Watchlist</h2>
@@ -52,9 +62,9 @@
         <h2 id="display-title">Display</h2>
         <div class="form-grid">
           <label>Default chart range<select id="range"><option>1D</option><option>1W</option><option>3M</option><option>1Y</option></select></label>
-          <label>Gain and loss colors<select id="palette"><option value="classic">Classic</option><option value="alternate">Alternate</option><option value="custom">Custom</option></select></label>
-          <label id="up-label" hidden>Gain color<input id="up-color" type="color" value="#63e5ad"></label>
-          <label id="down-label" hidden>Loss color<input id="down-color" type="color" value="#ff7483"></label>
+          <label>Gain and loss colors<select id="palette"><option value="classic">Split Signal</option><option value="alternate">Alternate</option><option value="custom">Custom</option></select></label>
+          <label id="down-label" hidden>Loss color<input id="down-color" type="color" value="#ff7b90"></label>
+          <label id="up-label" hidden>Gain color<input id="up-color" type="color" value="#64e9ff"></label>
           <p class="hint span" id="color-guide" hidden>Choose colors with at least 4.5:1 contrast on the watch background.</p>
         </div>
         <fieldset>
@@ -88,7 +98,7 @@
         </div>
         <label class="check"><input type="checkbox" id="sound"> Play a sound when the alarm triggers</label>
       </section>
-      <div class="save"><button type="submit" id="save" class="primary" disabled>Save to watch</button><span id="connection-state" role="status" class="hint">Offline preview</span></div>
+      <div class="save"><button type="submit" id="save" class="primary" disabled>Save to watch</button></div>
     </form>
   </div>
   <aside class="panel previews" aria-labelledby="preview-title">
@@ -108,7 +118,29 @@
     </div>
   </aside>
 </div>
-<section id="quick-reference" class="panel reference" aria-labelledby="reference-title">
+<div id="device-tools" class="stack no-print" hidden>
+  <section class="panel" aria-labelledby="status-title">
+    <h2 id="status-title">Device status</h2>
+    <dl class="diagnostic-status" id="device-status" hidden></dl>
+    <button type="button" id="refresh-device" disabled>Refresh status and logs</button>
+    <p class="hint tool-message" id="device-message" role="status">Connect the watch to read its status and logs.</p>
+  </section>
+  <section class="panel" aria-labelledby="test-title">
+    <h2 id="test-title">Device tests</h2>
+    <div class="controls" id="test-controls">
+      <button type="button" data-test="display" disabled>Test display</button>
+      <button type="button" data-test="haptic" disabled>Test vibration</button>
+      <button type="button" data-test="speaker" disabled>Test speaker</button>
+    </div>
+    <p class="hint tool-message" id="test-message" role="status">Connect the watch to run a test.</p>
+  </section>
+  <section class="panel" aria-labelledby="device-log-title">
+    <h2 id="device-log-title">Recent device events</h2>
+    <p class="hint" id="device-log-empty">Device events appear here after connecting.</p>
+    <ol class="device-log" id="device-log" hidden></ol>
+  </section>
+</div>
+<section id="quick-reference" class="panel reference" aria-labelledby="reference-title" hidden>
   <h2 id="reference-title">Bear Watch quick reference</h2>
   <dl>
     <dt>Enter or leave setup</dt><dd>With the watch awake, hold the right button for 1.5 seconds. Release it before the next press.</dd>
@@ -118,6 +150,7 @@
     <dt>Watch controls</dt><dd>Press left to switch between Chart and Ticker. On Chart, press right for the next instrument, tap a range, or drag the plot. In Ticker, swipe to scroll and tap a row to open its chart.</dd>
     <dt>Wake and silence</dt><dd>Either button wakes the dimmed screen or silences an active alarm. The alarm opens the chart for the instrument that triggered it.</dd>
     <dt>Save and leave setup</dt><dd>Choose <strong>Save to watch</strong> and wait for confirmation. If setup Wi-Fi is open, hold the right button again to resume the watch.</dd>
+    <dt>Check the watch</dt><dd>Open <strong>Live Status &amp; Logs</strong> to check the connection and run display, vibration, and speaker tests.</dd>
   </dl>
 </section>
 <footer>Settings are saved on the watch.</footer>
@@ -128,7 +161,7 @@
 
 const byId = id => document.getElementById(id);
 const ranges = ["1D", "1W", "3M", "1Y"];
-const palettes = { classic: ["#63e5ad", "#ff7483"], alternate: ["#62deff", "#ffc166"] };
+const palettes = { classic: ["#64e9ff", "#ff7b90"], alternate: ["#62deff", "#ffc166"] };
 const maxRows = 12;
 const venueNames = {
   XNAS: "NASDAQ", XNGS: "NASDAQ Global Select", XNYS: "NYSE", XASE: "NYSE American",
@@ -477,10 +510,145 @@ const isAP = location.hostname === "192.168.4.1" || new URLSearchParams(location
 const serialSupported = "serial" in navigator;
 let activeLink = null;
 let busy = false;
+let statusSnapshot = null;
+const menuButtons = document.querySelectorAll(".menu button");
+const testButtons = byId("test-controls").querySelectorAll("button");
+
+for (const selected of menuButtons) {
+  selected.addEventListener("click", () => {
+    for (const button of menuButtons) {
+      const current = selected === button;
+      button.setAttribute("aria-pressed", String(current));
+      byId(button.getAttribute("aria-controls")).hidden = !current;
+    }
+    byId("connection").hidden = !byId("quick-reference").hidden;
+    if (!byId("device-tools").hidden) refreshDiagnostics();
+  });
+}
 
 function showMessage(message, error = false) {
   byId("message").textContent = message;
   byId("message").classList.toggle("error", error);
+}
+
+function showToolMessage(id, message, error = false) {
+  byId(id).textContent = message;
+  byId(id).classList.toggle("error", error);
+}
+
+function formatUptime(seconds) {
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(unit => String(unit).padStart(2, "0")).join(":");
+}
+
+function showDeviceStatus(status) {
+  statusSnapshot = status;
+  const detail = byId("device-status");
+  detail.replaceChildren();
+  detail.hidden = !status;
+  if (!status) return;
+
+  const fields = [["Watch mode", status.mode === "setup" ? "Setup Wi-Fi" : "Watch"]];
+  if (status.mode === "setup") fields.push(["Market connection", "Paused for setup"]);
+  else if (typeof status.online === "boolean") fields.push(["Market connection", status.online ? "Connected" : "Offline"]);
+  if (typeof status.configured === "boolean") fields.push(["Market setup", status.configured ? "Configured" : "Needs setup"]);
+  if (typeof status.feed === "string") fields.push(["Quote feed", status.feed]);
+  if (Number.isInteger(status.quoteCount)) fields.push(["Quoted listings", status.quoteCount]);
+  if (Number.isSafeInteger(status.latestQuoteUtc) && status.latestQuoteUtc > 0 && status.latestQuoteUtc < 8640000000000) {
+    const utc = new Date(status.latestQuoteUtc * 1000).toISOString();
+    fields.push(["Latest quote (UTC)", utc.slice(0, 19).replace("T", " ")]);
+  }
+  if (typeof status.firmware === "string") fields.push(["Firmware", status.firmware]);
+  if (Number.isInteger(status.batteryPercent)) fields.push(["Battery", status.batteryPercent + "%"]);
+  if (typeof status.imuAvailable === "boolean") fields.push(["Motion sensor", status.imuAvailable ? "Available" : "Unavailable"]);
+  if (Number.isInteger(status.uptimeSeconds)) fields.push(["Uptime", formatUptime(status.uptimeSeconds)]);
+  if (Number.isInteger(status.heapFreeBytes)) fields.push(["Free heap", Math.round(status.heapFreeBytes / 1024) + " KiB"]);
+  for (const [label, value] of fields) {
+    const pair = element("div");
+    pair.append(element("dt", label), element("dd", String(value)));
+    detail.append(pair);
+  }
+}
+
+function showDeviceLog(logs, message) {
+  const list = byId("device-log");
+  const empty = byId("device-log-empty");
+  list.replaceChildren();
+  for (const log of [...logs].reverse()) {
+    if (!Number.isInteger(log?.uptimeSeconds) || log.uptimeSeconds < 0 || typeof log.event !== "string") continue;
+    const item = element("li");
+    const timestamp = element("time", "+" + formatUptime(log.uptimeSeconds));
+    timestamp.dateTime = "PT" + log.uptimeSeconds + "S";
+    item.append(timestamp, document.createTextNode(log.event));
+    list.append(item);
+  }
+  list.hidden = !list.childElementCount;
+  empty.hidden = !list.hidden;
+  empty.textContent = message;
+}
+
+function clearDiagnostics() {
+  showDeviceStatus(null);
+  showDeviceLog([], "Device events appear here after connecting.");
+  showToolMessage("device-message", "Connect the watch to read its status and logs.");
+  showToolMessage("test-message", "Connect the watch to run a test.");
+}
+
+async function getDeviceLogs(link) {
+  const response = await link.request("get_logs");
+  if (!Array.isArray(response.logs)) throw new Error("The watch returned unreadable device events.");
+  if (activeLink === link) showDeviceLog(response.logs, "No recent device events.");
+}
+
+async function refreshDiagnostics() {
+  if (!activeLink || busy) return;
+  const link = activeLink;
+  setBusy(true);
+  showToolMessage("device-message", "Reading device status…");
+  try {
+    const response = await link.request("get_status");
+    if (activeLink !== link) return;
+    showDeviceStatus(response.status);
+    if (statusSnapshot?.deviceTools === true) {
+      await getDeviceLogs(link);
+      if (activeLink === link) showToolMessage("device-message", "Status and logs refreshed.");
+    } else {
+      showDeviceLog([], "Device events are unavailable with this firmware.");
+      showToolMessage("device-message", "Status refreshed.");
+    }
+  } catch (error) {
+    if (activeLink === link) showToolMessage("device-message", error.message, true);
+  } finally {
+    setBusy(false);
+  }
+}
+
+for (const button of testButtons) {
+  button.addEventListener("click", async () => {
+    if (!activeLink || busy) return;
+    const link = activeLink;
+    const name = button.dataset.test;
+    const prompts = {
+      display: "Display test started. Look for the color bars on the watch.",
+      haptic: "Vibration test started. Feel for a brief pulse.",
+      speaker: "Speaker test started. Listen for a short tone."
+    };
+    setBusy(true);
+    try {
+      await link.request("device_test", {name});
+      if (activeLink !== link) return;
+      showToolMessage("test-message", prompts[name]);
+      try {
+        await getDeviceLogs(link);
+      } catch (error) {
+        if (activeLink === link) showToolMessage("device-message", error.message, true);
+      }
+    } catch (error) {
+      if (activeLink === link) showToolMessage("test-message", error.message, true);
+    } finally {
+      setBusy(false);
+    }
+  });
 }
 
 function clearSecretInputs() {
@@ -559,6 +727,9 @@ function syncConnectionControls() {
   byId("disconnect-usb").disabled = busy;
   byId("connect-ap").disabled = busy;
   byId("save").disabled = busy || !activeLink;
+  byId("refresh-device").disabled = busy || !activeLink;
+  const testsAvailable = activeLink && statusSnapshot?.deviceTools === true && statusSnapshot?.deviceTests === true;
+  for (const button of testButtons) button.disabled = busy || !testsAvailable;
   byId("connection-state").textContent = activeLink ? "Connected over " + activeLink.type : "Offline preview";
 }
 
@@ -578,7 +749,11 @@ function requireOk(reply) {
     unverified_venue:"Check the venue for each instrument.",
     duplicate_listing:"Remove any duplicate symbol and venue combinations.",
     invalid_palette:"Choose colors that meet the watch’s contrast requirement.",
-    invalid_provider_key:"Check the data-provider keys."
+    invalid_provider_key:"Check the data-provider keys.",
+    quote_budget_exceeded:"Reduce the number of instruments that use Twelve Data on this watchlist.",
+    invalid_test:"This device test is unknown to the watch.",
+    test_busy:"The watch is busy. Wait for the current test or alert to finish.",
+    test_unavailable:"This test is unavailable on the watch."
   };
   throw new Error(Object.hasOwn(errors, reply?.error) ? errors[reply.error] : "The watch rejected the request.");
 }
@@ -594,7 +769,7 @@ class SerialLink {
     this.reading = this.readResponses();
   }
 
-  request(cmd, config, timeout = 5000) {
+  request(cmd, body, timeout = 5000) {
     if (this.closing || !this.port.writable) return Promise.reject(new Error("The USB connection is closed."));
     const id = ++this.sequence;
     return new Promise((resolve, reject) => {
@@ -609,7 +784,7 @@ class SerialLink {
           if (error) reject(error); else resolve(reply);
         }
       });
-      this.send({id, cmd, config}).catch(error => this.pending.get(id)?.finish(null, error));
+      this.send({id, cmd, ...body}).catch(error => this.pending.get(id)?.finish(null, error));
     }).then(requireOk);
   }
 
@@ -646,6 +821,7 @@ class SerialLink {
       this.rejectPending();
       if (!this.closing && activeLink === this) {
         activeLink = null;
+        clearDiagnostics();
         syncConnectionControls();
         showMessage("The USB connection ended. Reconnect the watch to continue.", true);
       }
@@ -680,18 +856,18 @@ class APLink {
     this.token = token;
   }
 
-  async request(cmd, config) {
-    const saving = cmd === "set_config";
-    const address = cmd === "get_status" ? "/api/status" : "/api/config";
+  async request(cmd, body) {
+    const routes = {get_status:"status", get_config:"config", set_config:"config", get_logs:"logs", device_test:"test"};
+    const address = "/api/" + routes[cmd];
     const headers = {"X-Setup-Token":this.token};
-    if (saving) headers["Content-Type"] = "application/json";
+    if (body) headers["Content-Type"] = "application/json";
     let response;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
       response = await fetch(address, {
-        method:saving ? "POST" : "GET", headers, cache:"no-store",
-        body:saving ? JSON.stringify({config}) : undefined,
+        method:body ? "POST" : "GET", headers, cache:"no-store",
+        body:body ? JSON.stringify(body) : undefined,
         signal:controller.signal
       });
     } catch {
@@ -718,12 +894,16 @@ async function connect(link, checkBoot = false) {
   const saved = await link.request("get_config");
   readConfig(saved.config);
   activeLink = link;
+  showDeviceStatus(response.status);
+  showToolMessage("test-message", response.status.deviceTests === true ?
+    "Run a test and check the watch for the result." : "Device tests are unavailable with this firmware.");
   byId("save").textContent = "Save to watch";
   showMessage("Loaded settings from the watch.");
 }
 
 byId("usb-controls").hidden = isAP;
 byId("ap-form").hidden = !isAP;
+if (isAP) byId("connection-guide").textContent = "Enter the setup code displayed on your watch.";
 if (!isAP && !serialSupported) {
   showMessage("USB setup is unavailable in this browser. Open the companion in desktop Chrome or Edge, or join the watch’s setup Wi-Fi.");
 }
@@ -745,6 +925,7 @@ byId("connect-usb").addEventListener("click", async () => {
     showMessage(error.name === "NotFoundError" ? "No USB port was selected." : error.message, error.name !== "NotFoundError");
   } finally {
     setBusy(false);
+    if (activeLink && !byId("device-tools").hidden) refreshDiagnostics();
   }
 });
 
@@ -754,6 +935,7 @@ byId("disconnect-usb").addEventListener("click", async () => {
   const link = activeLink;
   activeLink = null;
   await link.close();
+  clearDiagnostics();
   clearSecretInputs();
   showMessage("Disconnected USB.");
   setBusy(false);
@@ -764,6 +946,7 @@ byId("ap-form").addEventListener("submit", async event => {
   if (busy || !isAP) return;
   setBusy(true);
   activeLink = null;
+  clearDiagnostics();
   try {
     await connect(new APLink(byId("token").value.trim()));
     byId("token").value = "";
@@ -771,6 +954,7 @@ byId("ap-form").addEventListener("submit", async event => {
     showMessage(error.message, true);
   } finally {
     setBusy(false);
+    if (activeLink && !byId("device-tools").hidden) refreshDiagnostics();
   }
 });
 
@@ -781,7 +965,7 @@ byId("settings").addEventListener("submit", async event => {
   byId("save").textContent = "Saving…";
   const link = activeLink;
   try {
-    const reply = await link.request("set_config", writeConfig());
+    const reply = await link.request("set_config", {config:writeConfig()});
     byId("save").textContent = "Saved";
     clearSecretInputs();
     try {
@@ -806,6 +990,7 @@ byId("confirm-import").addEventListener("click", importReviewed);
 byId("cancel-import").addEventListener("click", () => { byId("review-panel").hidden = true; });
 byId("import").addEventListener("input", () => { byId("review-panel").hidden = true; });
 byId("print").addEventListener("click", () => window.print());
+byId("refresh-device").addEventListener("click", refreshDiagnostics);
 byId("range").addEventListener("change", () => { previewRange = byId("range").value; drawPreviews(); });
 for (const id of ["palette", "up-color", "down-color", "venue", "absolute", "sparklines"]) {
   byId(id).addEventListener("input", drawPreviews);

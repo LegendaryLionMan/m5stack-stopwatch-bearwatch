@@ -36,3 +36,7 @@ The chart cache reduced mean draw time by about 5% in this test. Candle history 
 The production firmware was then built, flashed, and verified over USB on COM3. It booted, returned the watchlist settings, and rejected QA commands. PlatformIO reported 60,328 bytes of static RAM and 1,771,657 bytes of application flash.
 
 The release check still requires hands-on button and touch use, the worn-watch vibration and wrist-raise trials, a hotspot client connected over Wi-Fi, and an unplugged battery run. Live quote freshness and Wi-Fi recovery require a configured watch and a display-entitled account with qualified feeds.
+
+## Split Signal and QRC update
+
+The simulator rebuilt with the selected red and blue boot mark and passed the offline market checks and nine screenshot replays. The browser suite exercised the new companion tabs, both simulated setup transports, the blue/red signed colors, and the device-test requests. The Coinbase public ticker and four chart ranges were verified separately on the desktop. The updated ESP32 production firmware compiled with the private-feed option enabled. Windows reported COM3 was in use, so device installation, the Casio Wi-Fi transfer, and physical checks of the updated firmware remain pending.

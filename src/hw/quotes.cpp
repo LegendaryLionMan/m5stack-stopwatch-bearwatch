@@ -1,4 +1,5 @@
 #include "hw/quotes.h"
+#include "hw/coinbase.h"
 #include "provider_roots.h"
 
 #include <Arduino.h>
@@ -34,10 +35,14 @@
 #ifndef BEAR_TWELVE_PER_DAY
 #define BEAR_TWELVE_PER_DAY 0
 #endif
+#ifndef BEAR_COINBASE_PERSONAL
+#define BEAR_COINBASE_PERSONAL 0
+#endif
 
 namespace bear::device {
 namespace {
 constexpr size_t kBodyLimit = 96 * 1024;
+constexpr char kCoinbaseProducts[] = "https://api.exchange.coinbase.com/products/";
 constexpr uint32_t kWifiLimitMs = 10500;
 constexpr uint32_t kBurstBudgetMs = 30000;
 constexpr int kRequestTimeoutMs = 3500;
@@ -82,6 +87,13 @@ bool permitted(const char* policy, const Instrument& inst) {
 bool eodIdentity(const Instrument& inst) {
     return (inst.ticker == "DAX" && inst.venue == "INDEXDB") ||
            (inst.venue == "XFRA" && (inst.ticker == "ABEC" || inst.ticker == "AMZ"));
+}
+
+const char* coinbaseProduct(const Instrument& inst) {
+    if (inst.type != AssetType::Crypto || inst.venue != "AGG" || inst.currency != "USD") return nullptr;
+    if (inst.ticker == "BTC/USD") return "BTC-USD";
+    if (inst.ticker == "ETH/USD") return "ETH-USD";
+    return nullptr;
 }
 
 class Body final : public Stream {
@@ -132,6 +144,8 @@ bool getJson(WiFiClientSecure& tls, const std::string& url, JsonDocument& doc,
     http.setConnectTimeout(kRequestTimeoutMs);
     http.setTimeout(kRequestTimeoutMs);
     if (!http.begin(tls, url.c_str())) return false;
+    if (url.compare(0, sizeof(kCoinbaseProducts) - 1, kCoinbaseProducts) == 0)
+        http.addHeader("Cache-Control", "no-cache");
     const int code = http.GET();
     throttled = throttled || code == 429;
     if (code != 200 || http.getSize() > static_cast<int>(kBodyLimit)) return false;
@@ -179,6 +193,74 @@ double number(JsonVariantConst value) {
     return value.as<double>();
 }
 
+std::string isoUtc(Timestamp timestamp) {
+    const auto seconds = static_cast<time_t>(timestamp);
+    std::tm utc{};
+    char result[21];
+    if (!gmtime_r(&seconds, &utc) ||
+        !std::strftime(result, sizeof(result), "%Y-%m-%dT%H:%M:%SZ", &utc)) return {};
+    return result;
+}
+
+std::optional<Quote> coinbaseQuote(WiFiClientSecure& tls, const Instrument& inst, bool& throttled) {
+    const auto* product = coinbaseProduct(inst);
+    if (!product) return {};
+    const std::string url = std::string(kCoinbaseProducts) + product + "/ticker";
+    JsonDocument filter;
+    filter["price"] = true;
+    filter["time"] = true;
+    filter["trade_id"] = true;
+    JsonDocument doc;
+    if (!getJson(tls, url, doc, filter, throttled) || !doc["trade_id"].as<uint64_t>()) return {};
+
+    Quote quote;
+    quote.price = number(doc["price"]);
+    quote.timestamp = coinbase::tradeTime(doc["time"] | "");
+    if (!std::isfinite(quote.price) || quote.price <= 0 || quote.timestamp <= 0 ||
+        quote.timestamp > static_cast<Timestamp>(time(nullptr))) return {};
+    quote.session = SessionState::AlwaysOpen;
+    quote.sessionId = marketSessionId(inst, quote.timestamp);
+    return quote;
+}
+
+CandleSeries coinbaseHistory(WiFiClientSecure& tls, const PriceJob& job, Timestamp now,
+                            bool& throttled) {
+    const auto* product = coinbaseProduct(job.instrument);
+    const auto slot = static_cast<unsigned>(job.range);
+    if (!product || slot >= static_cast<unsigned>(HistoryRange::Count)) return {};
+    constexpr Timestamp intervals[] = {300, 3600, 86400, 86400};
+    constexpr Timestamp days[] = {1, 7, 93, 366};
+    const Timestamp interval = intervals[slot];
+    const Timestamp end = now - now % interval;
+    const Timestamp first = end - days[slot] * 86400;
+    const std::string url = std::string(kCoinbaseProducts) + product + "/candles?granularity=" +
+                            std::to_string(interval);
+    CandleSeries candles;
+    candles.reserve(static_cast<size_t>((end - first) / interval));
+    JsonDocument filter;
+    filter.to<JsonArray>().add(true);
+    JsonPsram allocator;
+    // Coinbase rejects requests above 300 buckets and can include rows at or outside the request boundaries.
+    for (Timestamp start = first; start < end;) {
+        const auto stop = std::min(end, start + 299 * interval);
+        const auto rangeStart = isoUtc(start);
+        const auto rangeEnd = isoUtc(stop);
+        if (rangeStart.empty() || rangeEnd.empty()) return {};
+        JsonDocument doc(&allocator);
+        if (!getJson(tls, url + "&start=" + rangeStart + "&end=" + rangeEnd, doc, filter, throttled)) return {};
+        const auto previousSize = candles.size();
+        for (JsonArrayConst row : doc.as<JsonArrayConst>()) {
+            if (row.size() < 5) continue;
+            const auto stamp = row[0].as<Timestamp>();
+            if (stamp < start || stamp >= stop || stamp % interval != 0) continue;
+            candles.push_back({stamp, number(row[3]), number(row[2]), number(row[1]), number(row[4])});
+        }
+        if (candles.size() == previousSize) return {};
+        start = stop;
+    }
+    return candles;
+}
+
 JsonDocument historyFilter(bool eod) {
     JsonDocument result;
     auto add = [](JsonObject object, const char* timestamp) {
@@ -199,6 +281,7 @@ JsonDocument historyFilter(bool eod) {
 CandleSeries historyFor(WiFiClientSecure& tls, const Config& config, const PriceJob& job,
                                Timestamp now, bool& throttled) {
     const auto source = provider(job.instrument, config);
+    if (source == Provider::Coinbase) return coinbaseHistory(tls, job, now, throttled);
     const bool eod = source == Provider::Eod;
     const bool dailyOnly = feed(job.instrument, config) == FeedType::EndOfDay;
     if (source == Provider::None || (dailyOnly && job.range == HistoryRange::Day)) return {};
@@ -257,6 +340,7 @@ std::optional<Quote> fetchQuote(WiFiClientSecure& tls, const Config& config, con
     const auto source = provider(job.instrument, config);
     const auto freshness = feed(job.instrument, config);
     if (source == Provider::None) return {};
+    if (source == Provider::Coinbase) return coinbaseQuote(tls, job.instrument, throttled);
     if (source == Provider::Eod) {
         auto historyJob = job;
         historyJob.range = HistoryRange::Week;
@@ -353,11 +437,13 @@ Provider provider(const Instrument& inst, const Config& config) {
         return Provider::Twelve;
     if (!config.eodhd.empty() && eodIdentity(inst) && permitted(BEAR_EOD_DISPLAY, inst))
         return Provider::Eod;
+    if (BEAR_COINBASE_PERSONAL && coinbaseProduct(inst)) return Provider::Coinbase;
     return Provider::None;
 }
 
 FeedType feed(const Instrument& inst, const Config& config) {
     const auto source = provider(inst, config);
+    if (source == Provider::Coinbase) return FeedType::LiveDisplayOnly;
     if (source == Provider::Eod || (source == Provider::Twelve && inst.venue == "XFRA" &&
                                    !permitted(BEAR_TWELVE_REALTIME, inst)))
         return FeedType::EndOfDay;

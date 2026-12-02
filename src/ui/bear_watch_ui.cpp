@@ -34,7 +34,7 @@ constexpr uint32_t kInk = 0xF1F6F7;
 constexpr uint32_t kSecondary = 0xADBDC2;
 constexpr uint32_t kQuiet = 0x819299;
 constexpr uint32_t kGrid = 0x29383D;
-constexpr uint32_t kAccent = 0xF0B481;
+constexpr uint32_t kAccent = kGainColor;
 constexpr uint32_t kWarning = 0xECC087;
 constexpr std::array<const char *, 4> kRanges = {"1D", "1W", "3M", "1Y"};
 
@@ -468,25 +468,24 @@ void updateChartPlot(const Frame &frame) {
                replay ? toPosition(frame.replayTo) : Sample{});
 }
 
+const lv_image_dsc_t kBootLogo = [] {
+    lv_image_dsc_t image{};
+    image.header.magic = LV_IMAGE_HEADER_MAGIC;
+    image.header.cf = LV_COLOR_FORMAT_RGB565;
+    image.header.w = 96;
+    image.header.h = 96;
+    image.header.stride = 96 * sizeof(uint16_t);
+    image.data_size = sizeof(kBearMarkRgb565);
+    image.data = reinterpret_cast<const uint8_t*>(kBearMarkRgb565);
+    return image;
+}();
+
 void bootMark(lv_event_t *event) {
     lv_layer_t *layer = lv_event_get_layer(event);
     if (!layer) return;
     drawBox(layer, 168, 148, 132, 132, 35, 0x1D252B);
     drawBox(layer, 178, 158, 112, 112, 26, 0x11191E);
-    const auto drawMask = [layer](const uint64_t* rows, uint32_t color) {
-        for (int y = 0; y < 48; ++y) {
-            const uint64_t row = rows[y];
-            int x = 0;
-            while (x < 48) {
-                if (!(row & (uint64_t{1} << x))) { ++x; continue; }
-                const int first = x++;
-                while (x < 48 && (row & (uint64_t{1} << x))) ++x;
-                drawBox(layer, 186 + first * 2, 166 + y * 2, (x - first) * 2, 2, 0, color);
-            }
-        }
-    };
-    drawMask(kMarkHead, 0xF6B481);
-    drawMask(kMarkMuzzle, 0xE6D1B6);
+
 }
 
 void sendAction(Action action, int value = 0) {
@@ -725,6 +724,9 @@ void init(ActionHandler handler) {
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     g.boot = box(root, 0, 0, kSize, kSize);
     lv_obj_add_event_cb(g.boot, bootMark, LV_EVENT_DRAW_MAIN, nullptr);
+    auto* logo = lv_image_create(g.boot);
+    lv_obj_set_pos(logo, 186, 166);
+    lv_image_set_src(logo, &kBootLogo);
     auto *wordmark = label(g.boot, 96, 294, 276, kTitleFont, kInk, LV_TEXT_ALIGN_CENTER);
     setText(wordmark, "Bear Watch");
     buildChart(root);

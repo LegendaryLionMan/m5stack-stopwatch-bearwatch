@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app/appearance.h"
+
 #include <ArduinoJson.h>
 #include <cstdint>
 #include <string>
@@ -17,8 +19,8 @@ struct Config {
     std::vector<Listing> watchlist;
     int defaultRange = 0;
     std::string palette = "classic";
-    uint32_t upColor = 0x63E5AD;
-    uint32_t downColor = 0xFF7483;
+    uint32_t upColor = kGainColor;
+    uint32_t downColor = kLossColor;
     bool absoluteChange = false;
     bool venue = true;
     bool sparklines = true;

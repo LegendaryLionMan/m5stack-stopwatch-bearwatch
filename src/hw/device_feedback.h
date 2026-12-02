@@ -37,6 +37,7 @@ void play_retro_fanfare();
 void stop_all_feedback();
 
 bool imu_available();
+bool speaker_available();
 uint32_t current_step_count();
 void reset_step_count();
 

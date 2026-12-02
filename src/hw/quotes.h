@@ -6,7 +6,7 @@
 #include <memory>
 
 namespace bear::device {
-enum class Provider { None, Twelve, Eod };
+enum class Provider { None, Twelve, Eod, Coinbase };
 struct PriceJob {
     AssetId slot;
     Instrument instrument;

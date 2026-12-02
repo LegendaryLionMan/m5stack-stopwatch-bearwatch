@@ -25,7 +25,7 @@ enum class AssetId : std::uint8_t {
     Extra1, Extra2, Extra3, Extra4, Extra5, Count
 };
 enum class AssetType : std::uint8_t { Stock, Crypto, Index, Etf, Unknown };
-enum class FeedType : std::uint8_t { Realtime, Delayed, EndOfDay };
+enum class FeedType : std::uint8_t { Realtime, Delayed, EndOfDay, LiveDisplayOnly };
 enum class HistoryRange : std::uint8_t { Day, Week, ThreeMonths, Year, Count };
 enum class SessionState : std::uint8_t { Unknown, Open, Closed, AlwaysOpen };
 enum class QuoteState : std::uint8_t { Unavailable, Fresh, Delayed, Stale, Closed, Failed };
@@ -42,6 +42,7 @@ struct Instrument {
     std::string name;
     std::string isin;
     FeedType feed = FeedType::Realtime;
+    std::string sourceLabel = {};
 };
 
 struct Candle {

@@ -11,7 +11,24 @@ struct Hotspot {
 };
 using SettingsHandler = bool (*)(Config, std::string& error);
 using QaHandler = bool (*)(JsonObjectConst, JsonObject);
-void beginSetup(const Config* config, SettingsHandler handler, QaHandler qa = nullptr);
+enum class DeviceTest { Display, Haptic, Speaker };
+enum class DeviceTestResult { Started, Busy, Unavailable };
+using DeviceTestHandler = DeviceTestResult (*)(DeviceTest);
+struct DeviceDiagnostics {
+    int batteryPercent = -1;
+    bool imuAvailable = false;
+    const char* feed = nullptr;
+    unsigned quoteCount = 0;
+    int64_t latestQuoteUtc = 0;
+};
+enum class DeviceEvent {
+    Boot, HotspotStarted, HotspotStopped, HotspotFailed, MarketOnline, MarketOffline,
+    SettingsSaved, SettingsSaveFailed, ResumeSaveFailed, DisplayTest, HapticTest, SpeakerTest
+};
+void beginSetup(const Config* config, SettingsHandler handler, QaHandler qa = nullptr,
+                DeviceTestHandler test = nullptr);
+void setDeviceDiagnostics(const DeviceDiagnostics& diagnostics);
+void logDeviceEvent(DeviceEvent event);
 void serviceSetup(bool online, bool configured);
 bool startHotspot();
 void stopHotspot();

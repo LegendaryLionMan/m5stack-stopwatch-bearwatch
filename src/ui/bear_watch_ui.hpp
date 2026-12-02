@@ -1,5 +1,7 @@
 #pragma once
 
+#include "app/appearance.h"
+
 #include <cstddef>
 #include <cstdint>
 
@@ -11,8 +13,8 @@ enum class Action { SelectRange, SelectAsset, SwipeUp, SwipeDown, ChartCursor };
 using ActionHandler = void (*)(Action action, int32_t value);
 
 struct Palette {
-    uint32_t up = 0x63E5AD;
-    uint32_t down = 0xFF7483;
+    uint32_t up = kGainColor;
+    uint32_t down = kLossColor;
 };
 
 struct Point {

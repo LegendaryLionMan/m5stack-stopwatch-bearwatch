@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Split Signal artwork and fluorescent blue gains / light red losses on the watch and companion.
+- Casio-style setup companion tabs with live device status, recent events and display, vibration, and speaker checks.
+- Opt-in keyless Coinbase spot quotes and candles for a private watch build.
+
 - Standalone Bear Watch firmware and SDL simulator with Chart, Ticker, and Alert Replay.
 - Wrist-raise standby, configurable price-movement rules, and distinct rise/drop vibration patterns.
 - Local Web Serial and setup Wi-Fi with matching previews, Google Finance watchlist import, and saved appearance.
