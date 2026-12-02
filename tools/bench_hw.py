@@ -112,14 +112,20 @@ def run_suite(watch, rounds):
         results = {False: [], True: []}
         for _ in range(rounds):
             for cache in (False, True):
+                watch.step("raise")
                 watch.step("range", value=3)
                 watch.step("cursor", value=0)
-                time.sleep(.03)
+                time.sleep(.06)
                 watch.step("bench_reset", cache=cache)
                 for index in range(1, 31):
-                    watch.step("cursor", value=index * 2)
+                    state = watch.step("cursor", value=index * 2)
+                    if state["screen"] != "chart" or state["hotspot"] or state["alarm"] or state["range"] != "1Y":
+                        raise AssertionError("The chart benchmark was interrupted. Leave the watch idle and retry.")
+                    time.sleep(.025)
                 time.sleep(.12)
                 metrics = watch.step("status")
+                expect(metrics["drawCount"] >= 30 and metrics["flushAvgUs"] > 0,
+                       "chart benchmark recorded at least 30 draws and a panel flush")
                 timing = {k: metrics[k] for k in ("drawAvgUs", "drawMaxUs", "drawCount",
                                                   "loopAvgUs", "flushAvgUs", "fps", "heapMin")}
                 results[cache].append(timing)

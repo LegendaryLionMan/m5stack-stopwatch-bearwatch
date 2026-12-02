@@ -46,3 +46,25 @@ The simulator rebuilt with the selected red and blue boot mark and passed the of
 The browser suite passed with the desktop page and with the HTML generated for the watch hotspot. All four guide images loaded in the bundled page, and the card printed on one A4 page. The simulated hotspot and desktop Web Serial flows still passed. The simulator checks and all nine deterministic screenshot scenarios passed in an isolated build.
 
 The WebP copy of the corrected banner reduced the bundled setup page from about 2.32 MB to 261 KB while preserving the PNG master. The production ESP32 build used 2,053,077 of 6,553,600 bytes of application flash, down from 4,111,653 bytes with the PNG title. Static RAM stayed at 61,480 bytes. These checks ran without accessing the watch.
+
+## Device retest · 2 December 2026
+
+The production and QA builds were flashed and verified on the 468 × 468 M5Stack StopWatch. USB telemetry confirmed that the physical Left button opened Ticker, a row tap returned to Chart, 1W selected the range, and the physical Right button advanced the symbol while preserving the range. While the display was dim, the BMI270 reported a real wrist raise and the watch resumed the same view, symbol, and range. Physical button presses acknowledged both fixture alarms.
+
+On-device QA passed palette and chart-session persistence across an ESP32 restart. The production companion commands started the display, vibration, and speaker diagnostics and logged each start. A second command during the display diagnostic was rejected. The chart scrub readout, perceived vibration patterns, repeated wrist-raise trials, and unplugged battery endurance still need separate verification.
+
+The initial benchmark included interrupted rounds with missing draws. A rerun isolated Chart on AAPL at 1Y, stayed awake, and validated at least 30 draws per round. The median of three rounds per mode was:
+
+| Measurement | Cache off | Cache on |
+| --- | ---: | ---: |
+| Mean draw time per round | 3.194 ms | 3.037 ms |
+| Maximum draw time per round | 3.208 ms | 3.176 ms |
+| Mean panel flush per round | 3.029 ms | 3.027 ms |
+
+The cache reduced mean draw time by 4.9% in this workload. The benchmark script now rejects rounds with missing draws or an interrupted chart instead of reporting those samples as valid timings.
+
+The ESP32 started and stopped setup mode, and a Windows active Wi-Fi scan saw its advertised hotspot. The browser tests cover the QRC over a simulated hotspot. An HTTP session from an external client remains unverified.
+
+The production build saved the Casio Wi-Fi settings and fetched BTC/USD and ETH/USD directly from Coinbase. The newest quotes were 11 and 3 seconds old in two consecutive snapshots, with provider timestamps 315 seconds apart. The same Wi-Fi and watchlist persisted across the QA and production flashes. The live run covered crypto.
+
+Removing the saved Wi-Fi settings made production report offline. After restoring them, the same boot received two quotes with a newer provider timestamp in 18.3 seconds. One earlier USB settings acknowledgment timed out. The repeat verified the saved Wi-Fi state after both writes and completed successfully. The watch was left running the production build.
