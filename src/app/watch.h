@@ -8,10 +8,17 @@
 namespace bear {
 class Watch {
 public:
+    static constexpr uint32_t kSplashMinimumMs = 2200;
+    static constexpr uint32_t kSplashMaximumMs = 32000;
+    static constexpr int kTickerRows = 3;
+
     explicit Watch(bool demo = false);
     void start(uint32_t now, const Config& config, const Resume* restored = nullptr);
     void configure(const Config& config);
-    void tick(uint32_t now, Timestamp utc);
+    void tick(uint32_t now, Timestamp utc, bool holdSplash = false);
+    bool starting() const { return boot_; }
+    bool startupNeedsData() const;
+    bool startupHistoryPending(AssetId id, HistoryRange range) const;
     void left(uint32_t now);
     void right(uint32_t now);
     void activity(uint32_t now);

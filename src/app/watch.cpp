@@ -40,7 +40,7 @@ int direction(const Quote* quote) {
 }
 
 const char* statusLabel(QuoteState state, bool online, bool hasQuote, FeedType feed) {
-    if (!online) return hasQuote ? "Offline" : "Waiting for quotes";
+    if (!online) return hasQuote || state == QuoteState::Failed ? "Offline" : "Waiting for quotes";
     if (hasQuote && feed == FeedType::EndOfDay) return "End of day";
     switch (state) {
         case QuoteState::Delayed: return "Delayed";
@@ -77,6 +77,7 @@ Watch::Watch(bool demo) : demo_(demo) {}
 
 void Watch::start(uint32_t now, const Config& config, const Resume* restored) {
     now_ = start_ = activityAt_ = now;
+    boot_ = true;
     config_.defaultRange = -1;
     configure(config);
     if (restored) {
@@ -143,10 +144,41 @@ void Watch::configure(const Config& config) {
     moved();
 }
 
-void Watch::tick(uint32_t now, Timestamp utc) {
+bool Watch::startupHistoryPending(AssetId id, HistoryRange range) const {
+    const auto& instrument = market_.instrument(id);
+    if (instrument.sourceLabel.empty() ||
+        (instrument.feed == FeedType::EndOfDay && range == HistoryRange::Day)) return false;
+    const auto& history = market_.historyState(id, range);
+    return history.candles.empty() && !history.lastRequestFailed;
+}
+
+bool Watch::startupNeedsData() const {
+    if (order_.empty()) return false;
+    for (const auto id : order_) {
+        if (market_.instrument(id).sourceLabel.empty()) continue;
+        const auto& state = market_.state(id);
+        if (!state.quote && !state.lastRequestFailed) return true;
+    }
+    if (startupHistoryPending(selectedAsset(), selectedRange())) return true;
+    if (ticker_ && config_.sparklines) {
+        const int end = std::min(static_cast<int>(order_.size()), top_ + kTickerRows);
+        for (int row = top_; row < end; ++row) {
+            if (startupHistoryPending(order_[row], HistoryRange::Week)) return true;
+        }
+    }
+    return false;
+}
+
+void Watch::tick(uint32_t now, Timestamp utc, bool holdSplash) {
     now_ = now;
-    if (boot_ && now - start_ >= 500) { boot_ = false; dirty_ = true; }
-    if (!dimmed_ && !setup_ && !ringing_ && now - activityAt_ >= 20000) {
+    const auto startupElapsed = now - start_;
+    if (boot_ && startupElapsed >= kSplashMinimumMs &&
+        (!holdSplash || !startupNeedsData() || startupElapsed >= kSplashMaximumMs)) {
+        boot_ = false;
+        activityAt_ = now;
+        dirty_ = true;
+    }
+    if (!boot_ && !dimmed_ && !setup_ && !ringing_ && now - activityAt_ >= 20000) {
         dimmed_ = true;
         dirty_ = true;
     }
@@ -335,6 +367,7 @@ bool Watch::paint() {
     const auto& history = market_.historyState(assetId, selectedRange());
     frame.emptyText = noFeed ? "Set up a market feed" :
         asset.feed == FeedType::EndOfDay && range_ == 0 ? "Daily source: try 1W, 3M or 1Y" :
+        !demo_ && !online_ && state.lastRequestFailed ? "Chart unavailable offline" :
         !demo_ && !history.lastRequestFailed ? "Waiting for chart data" : "No history for this range";
     frame.selectedAsset = static_cast<int>(selected_) - top_;
     if (frame.selectedAsset < 0 || frame.selectedAsset > 2) frame.selectedAsset = -1;

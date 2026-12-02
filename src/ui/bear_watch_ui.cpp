@@ -611,22 +611,14 @@ void updateChartPlot(const Frame &frame) {
 const lv_image_dsc_t kBootLogo = [] {
     lv_image_dsc_t image{};
     image.header.magic = LV_IMAGE_HEADER_MAGIC;
-    image.header.cf = LV_COLOR_FORMAT_RGB565;
-    image.header.w = 96;
-    image.header.h = 96;
-    image.header.stride = 96 * sizeof(uint16_t);
-    image.data_size = sizeof(kBearMarkRgb565);
-    image.data = reinterpret_cast<const uint8_t*>(kBearMarkRgb565);
+    image.header.cf = LV_COLOR_FORMAT_RGB565A8;
+    image.header.w = kBearMarkWidth;
+    image.header.h = kBearMarkHeight;
+    image.header.stride = kBearMarkWidth * sizeof(uint16_t);
+    image.data_size = sizeof(kBearMark);
+    image.data = reinterpret_cast<const uint8_t*>(&kBearMark);
     return image;
 }();
-
-void bootMark(lv_event_t *event) {
-    lv_layer_t *layer = lv_event_get_layer(event);
-    if (!layer) return;
-    drawBox(layer, 168, 148, 132, 132, 35, 0x1D252B);
-    drawBox(layer, 178, 158, 112, 112, 26, 0x11191E);
-
-}
 
 void sendAction(Action action, int value = 0) {
     if (g.handler) g.handler(action, value);
@@ -878,11 +870,10 @@ void init(ActionHandler handler) {
     solid(root, kBackground, 0);
     lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
     g.boot = box(root, 0, 0, kSize, kSize);
-    lv_obj_add_event_cb(g.boot, bootMark, LV_EVENT_DRAW_MAIN, nullptr);
     auto* logo = lv_image_create(g.boot);
-    lv_obj_set_pos(logo, 186, 166);
+    lv_obj_set_pos(logo, (kSize - kBearMarkWidth) / 2, 79);
     lv_image_set_src(logo, &kBootLogo);
-    auto *wordmark = label(g.boot, 96, 294, 276, kTitleFont, kInk, LV_TEXT_ALIGN_CENTER);
+    auto *wordmark = label(g.boot, 82, 346, 304, kPriceFont, kInk, LV_TEXT_ALIGN_CENTER);
     setText(wordmark, "Bear Watch");
     buildChart(root);
     buildTicker(root);

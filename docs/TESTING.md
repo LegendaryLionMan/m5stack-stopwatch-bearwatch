@@ -72,3 +72,9 @@ Removing the saved Wi-Fi settings made production report offline. After restorin
 ## Expanded chart and local-time checks
 
 The native simulator sent real LVGL pointer events to each range chip, including the first tap from dim standby, and to the line/candlestick selector. Native checks also passed Zurich standard and daylight time, market fixtures, and two pixel-identical runs of ten screenshots. The companion browser suite passed both simulated transports and verified manual Zurich and candlestick settings in the save payload. The firmware trust roots validated the Alpaca HTTPS hostname. A credentialed stock response remains unverified.
+
+## Startup splash and initial data · 3 December 2026
+
+The native simulator verified the 2.2-second minimum, opening-chart and visible Ticker readiness, missing and failed feed fallbacks, the 32-second maximum wait, and the dim timer starting at reveal. Two runs produced ten matching screenshots. Only the startup reference changed, and the transparent mark and wordmark were inspected at 468 × 468. The standalone market checks and companion tests passed, including the one-page A4 print.
+
+Both ESP32 targets built with the final companion page. The production build used 2,244,317 bytes of application flash and 61,896 bytes of static RAM. A physical cold boot remains to be checked with working Wi-Fi, unavailable Wi-Fi, and a restored Ticker view. The StopWatch’s USB serial interface was unavailable during this run.

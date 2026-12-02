@@ -491,15 +491,18 @@ void task(void* raw) {
         WiFiClientSecure tls;
         tls.setCACert(kProviderRoots);
         tls.setHandshakeTimeout(5);
+        const auto loadHistory = [&] {
+            if (!request->history || result->throttled || millis() - connectAt >= kBurstBudgetMs) return;
+            result->history = request->history;
+            result->candles = historyFor(tls, request->config, *request->history, time(nullptr), result->throttled);
+        };
+        if (request->historyFirst) loadHistory();
         for (const auto& item : request->prices) {
             const bool exhausted = result->throttled || millis() - connectAt >= kBurstBudgetMs;
             auto quote = exhausted ? std::optional<Quote>{} : fetchQuote(tls, request->config, item, result->throttled);
             result->prices.push_back({item.slot, static_cast<Timestamp>(time(nullptr)), quote});
         }
-        if (request->history && !result->throttled && millis() - connectAt < kBurstBudgetMs) {
-            result->history = request->history;
-            result->candles = historyFor(tls, request->config, *request->history, time(nullptr), result->throttled);
-        }
+        if (!request->historyFirst) loadHistory();
     }
     WiFi.disconnect(false, false);
     WiFi.mode(WIFI_OFF);

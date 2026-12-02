@@ -50,6 +50,10 @@ The movement alarm covers a rise or fall of the configured magnitude. The thresh
 
 The companion opens on **Quick Reference Card**. The numbered Chart, Ticker, and Alert Replay images explain each screen element. Select **Print reference** for the one-page A4 guide, or choose **Configure Watch** to connect.
 
+### Startup and initial data
+
+The startup logo stays visible for at least 2.2 seconds while the watch fetches its opening chart and configured quotes. If Ticker was the last view and sparklines are enabled, it also requests the visible rows’ mini charts. With no feed configured, the face opens after the minimum. Failed or slow feeds leave a status on the face, and the splash ends after at most 32 seconds. The 20-second dim timer starts when the face opens.
+
 ### Chart and local time
 
 Tap **Line** or **Candles** above the chart to switch styles, or set the style in the companion. A single tap on a range also works from dim standby. The chart shows local time ticks and high and low prices. Candles show the open, high, low, and close for each visible interval, with nearby bars combined when the screen is dense.

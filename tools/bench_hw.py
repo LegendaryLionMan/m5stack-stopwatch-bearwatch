@@ -53,10 +53,20 @@ def expect(condition, description):
     print(f"PASS {description}", flush=True)
 
 
+def wait_for_opening_view(watch):
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        state = watch.step("status")
+        if not state.get("starting"):
+            return state
+        time.sleep(.05)
+    raise TimeoutError("QA startup screen did not finish")
+
+
 def run_suite(watch, rounds):
     saved = watch.command("get_config")["config"]
     try:
-        boot = watch.step("status")
+        boot = wait_for_opening_view(watch)
         print("DEVICE", json.dumps({k: boot[k] for k in ("panelWidth", "panelHeight", "imu", "battery", "heapFree")}))
         expect(boot["panelWidth"] in (466, 468) and boot["panelHeight"] == boot["panelWidth"],
                "AMOLED geometry from hardware driver")
@@ -96,7 +106,7 @@ def run_suite(watch, rounds):
                 if attempt == 11:
                     raise
                 time.sleep(.4)
-        restored = watch.step("status")
+        restored = wait_for_opening_view(watch)
         expect(restored["palette"] == "alternate", "palette persists through an ESP32 restart")
         expect(restored["symbol"] == expected["symbol"] and restored["range"] == "3M",
                "symbol and range persist through an ESP32 restart")

@@ -364,6 +364,8 @@ void applyBatch(device::Result& result) {
         failures = 0;
         waitUntil = 0;
         if (!result.prices.empty()) {
+            // The first burst can start before the clock is trusted. Keep its next poll aligned.
+            if (app.starting()) schedule.takeDue(utc);
             const auto genesis = result.prices.front().receivedAt;
             app.market().beginCycle(genesis);
             for (auto& item : result.prices) {
@@ -373,7 +375,7 @@ void applyBatch(device::Result& result) {
                     eodChecked[static_cast<size_t>(item.slot)] = utc;
             }
             if (!app.ringing()) {
-                if (auto alarm = app.market().finishCycle()) playMove(*alarm);
+                if (auto alarm = app.market().finishCycle(); alarm && !app.starting()) playMove(*alarm);
             }
         }
         if (result.history) {
@@ -444,7 +446,17 @@ void driveMarket(Timestamp utc) {
     const auto range = app.selectedRange();
     const bool selectionChanged = selected != previousAsset || range != previousRange;
     const bool selectionSlot = selectionChanged && (!lastNetworkBurst || nowMs - lastNetworkBurst >= 2000);
-    if (marketConfigured && (historySlot || due || selectionSlot)) {
+    if (marketConfigured && app.starting()) {
+        if (app.startupHistoryPending(selected, range)) considerHistory(selected, range);
+        if (app.ticker() && config.sparklines && !request.history) {
+            const int end = std::min(static_cast<int>(app.order().size()), app.top() + Watch::kTickerRows);
+            for (int row = app.top(); row < end && !request.history; ++row) {
+                const auto id = app.order()[row];
+                if (app.startupHistoryPending(id, HistoryRange::Week)) considerHistory(id, HistoryRange::Week);
+            }
+        }
+        request.historyFirst = !app.ticker();
+    } else if (marketConfigured && (historySlot || due || selectionSlot)) {
         previousAsset = selected;
         previousRange = range;
         considerHistory(selected, range);
@@ -510,6 +522,7 @@ bool qaCommand(JsonObjectConst request, JsonObject response) {
     out["symbol"] = selected.selected.symbol;
     out["screen"] = app.ticker() ? "ticker" : "chart";
     out["dimmed"] = app.dimmed();
+    out["starting"] = app.starting();
     out["imu"] = watch::hw::imu_available();
     out["hotspot"] = device::hotspotActive();
     out["alarm"] = app.ringing();
@@ -585,13 +598,16 @@ void loop() {
     device::serviceSetup(true, true);
     if (qaRestartAt && passed(nowMs, qaRestartAt)) { Serial.flush(); ESP.restart(); }
     app.setConnection(!device::hotspotActive(), device::hotspotActive());
+    app.tick(nowMs, utc);
 #else
     const auto utc = device::syncClockTrusted() ? static_cast<Timestamp>(time(nullptr)) : 0;
     driveMarket(utc);
-    device::serviceSetup(linked, configured());
-    app.setConnection(linked, device::hotspotActive(), configured());
+    const bool marketConfigured = configured();
+    const bool hotspot = device::hotspotActive();
+    device::serviceSetup(linked, marketConfigured);
+    app.setConnection(linked, hotspot, marketConfigured);
+    app.tick(nowMs, utc, marketConfigured && !wifiFailure && !wantHotspot && !hotspot);
 #endif
-    app.tick(nowMs, utc);
     if (app.dimmed() != lastDim) {
         lastDim = app.dimmed();
         if (lastDim) {

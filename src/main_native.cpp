@@ -4,6 +4,7 @@
 
 #include "app/watch.h"
 #include "app/display_time.h"
+#include "market/fixtures.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -63,7 +64,7 @@ int scenarios(const char* path) {
         return writeShot(std::filesystem::path(path) / file);
     };
     bool ok = shot("01-boot.bmp");
-    frame(700);
+    frame(bear::Watch::kSplashMinimumMs + 100);
     ok &= shot("02-chart.bmp");
     app->touch(bear::ui::Action::SelectRange, 2, nowMs);
     app->touch(bear::ui::Action::ChartCursor, 9, nowMs);
@@ -99,9 +100,61 @@ int verify() {
         if (!condition) ++failures;
     };
     auto cfg = bear::defaultConfig();
-    frame(600);
-    check(app->selectedAsset() == app->order().front() && !app->ticker(),
-          "starts on first Chart");
+    constexpr auto splashMin = bear::Watch::kSplashMinimumMs;
+    constexpr auto splashMax = bear::Watch::kSplashMaximumMs;
+    const auto setFeed = [](bear::Watch& watch, bear::AssetId id, bear::FeedType feed) {
+        auto instrument = watch.market().instrument(id);
+        instrument.feed = feed;
+        instrument.sourceLabel = "Fixture feed";
+        watch.market().setInstrument(id, std::move(instrument));
+    };
+    const auto putHistory = [](bear::Watch& watch, bear::AssetId id, bear::HistoryRange range) {
+        return watch.market().setHistory(id, range, bear::fixtures::history(id, range, kQaEpoch), kQaEpoch);
+    };
+
+    frame(splashMin - 1);
+    check(app->starting(), "startup mark stays onscreen for its full minimum");
+    frame(splashMin);
+    check(!app->starting() && app->selectedAsset() == app->order().front() && !app->ticker(),
+          "starts on first Chart when preload is not needed");
+
+    bear::Watch cold;
+    cold.start(0, cfg);
+    const auto coldAsset = cold.selectedAsset();
+    setFeed(cold, coldAsset, bear::FeedType::LiveDisplayOnly);
+    const auto coldQuote = bear::fixtures::quote(coldAsset, kQaEpoch);
+    cold.market().beginCycle(kQaEpoch);
+    const bool quoteAccepted = cold.market().acceptQuote(coldAsset, coldQuote, kQaEpoch);
+    cold.tick(splashMin, kQaEpoch, true);
+    check(quoteAccepted && cold.starting(), "a valid quote alone keeps splash up while initial chart is missing");
+    const bool coldHistory = putHistory(cold, coldAsset, cold.selectedRange());
+    cold.tick(splashMin + 1, kQaEpoch, true);
+    check(coldHistory && !cold.starting(), "loaded quote and selected chart release startup early");
+
+    bear::Watch restoredTicker;
+    const bear::Resume resume{true, cfg.watchlist.front(), 1};
+    restoredTicker.start(0, cfg, &resume);
+    const auto tickerAsset = restoredTicker.order()[1];
+    setFeed(restoredTicker, tickerAsset, bear::FeedType::EndOfDay);
+    restoredTicker.market().failQuote(tickerAsset);
+    restoredTicker.tick(splashMin, kQaEpoch, true);
+    check(restoredTicker.starting(), "restored Ticker waits for visible sparklines");
+    restoredTicker.market().failHistory(tickerAsset, bear::HistoryRange::Week);
+    restoredTicker.tick(splashMin + 1, kQaEpoch, true);
+    check(!restoredTicker.starting(), "a failed chart or quote attempt releases startup with a fallback");
+
+    bear::Watch offline;
+    offline.start(0, cfg);
+    setFeed(offline, offline.selectedAsset(), bear::FeedType::EndOfDay);
+    check(!offline.startupHistoryPending(offline.selectedAsset(), bear::HistoryRange::Day),
+          "startup skips unavailable intraday history for daily feeds");
+    offline.tick(splashMax - 1, kQaEpoch, true);
+    check(offline.starting() && !offline.dimmed(), "pending startup keeps the display bright");
+    offline.tick(splashMax, kQaEpoch, true);
+    check(!offline.starting() && !offline.dimmed(), "startup deadline makes partial data visible while bright");
+    offline.tick(splashMax + 20000, kQaEpoch, true);
+    check(offline.dimmed(), "standby timer begins when the splash ends");
+
     lv_indev_data_t scripted{};
     auto* input = lv_indev_create();
     lv_indev_set_type(input, LV_INDEV_TYPE_POINTER);
@@ -149,8 +202,10 @@ int verify() {
     app->trigger({app->order()[0], kQaEpoch - 300, kQaEpoch, 100, 104, 4});
     app->right(nowMs);
     check(!app->ringing() && app->selectedAsset() == app->order()[0], "Right acknowledges without cycling");
-    frame(22500);
-    check(app->resumeDue(nowMs), "session persistence waits until navigation settles");
+    frame(nowMs + 1199);
+    const bool savedTooSoon = app->resumeDue(nowMs);
+    frame(nowMs + 1);
+    check(!savedTooSoon && app->resumeDue(nowMs), "session persistence waits until navigation settles");
     bear::Config changed;
     std::string error;
     JsonDocument payload;

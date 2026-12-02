@@ -23,6 +23,8 @@ Bear Watch is a standalone ESP32 watch app with Chart, Ticker, and a wrist-raise
 | Swipe up or down / tap in Ticker | Scroll one row / open its Chart |
 | Either button during an alarm | Silence and keep the replay visible |
 
+The startup logo stays up while the watch fetches the opening chart and configured ticker quotes. If the watch resumes on Ticker, it also fetches the visible sparklines. Startup waits up to 32 seconds, then shows whatever data is available with its connection status.
+
 ## Run the simulator
 
 Install [PlatformIO](https://platformio.org/) and MSYS2 UCRT64 SDL2 at `C:\msys64\ucrt64`. Use Windows PowerShell from this checkout.

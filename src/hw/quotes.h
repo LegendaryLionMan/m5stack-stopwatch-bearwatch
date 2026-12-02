@@ -15,6 +15,7 @@ struct PriceJob {
 struct Request {
     Config config;
     unsigned generation = 0;
+    bool historyFirst = false;
     std::vector<PriceJob> prices;
     std::optional<PriceJob> history;
 };
