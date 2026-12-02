@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/header-banner-split.png" alt="Bear Watch on the M5Stack StopWatch with the Chart screen">
+<img src="docs/header-banner-trend.png" alt="Bear Watch on the M5Stack StopWatch with the Chart screen">
 
 # BEAR WATCH
 

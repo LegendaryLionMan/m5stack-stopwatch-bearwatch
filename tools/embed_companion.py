@@ -1,5 +1,6 @@
-"""Embed the unmodified companion HTML in the ESP32 build directory."""
+"""Embed the companion page and its local artwork for offline hotspot setup."""
 
+from base64 import b64encode
 from pathlib import Path
 
 Import("env")  # provided by PlatformIO/SCons
@@ -8,6 +9,20 @@ project = Path(env.subst("$PROJECT_DIR"))
 output = Path(env.subst("$BUILD_DIR"))
 output.mkdir(parents=True, exist_ok=True)
 html = (project / "companion" / "quick-reference.html").read_text(encoding="utf-8")
+
+images = (
+    ("docs/header-banner-trend.webp", "image/webp"),
+    ("tests/golden/02-chart.png", "image/png"),
+    ("tests/golden/04-ticker.png", "image/png"),
+    ("tests/golden/07-alert-replay.png", "image/png"),
+)
+for image, mime_type in images:
+    source = f'src="../{image}"'
+    if html.count(source) != 1:
+        raise ValueError(f"Expected one companion image reference for {image}")
+    encoded = b64encode((project / image).read_bytes()).decode("ascii")
+    html = html.replace(source, f'src="data:{mime_type};base64,{encoded}"')
+
 if ')bearwatch"' in html:
     raise ValueError("Change the raw string delimiter for the companion")
 header = output / "bear_companion_html.h"

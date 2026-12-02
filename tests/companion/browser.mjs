@@ -9,6 +9,12 @@ import {delimiter, join} from "node:path";
 import {setTimeout as delay} from "node:timers/promises";
 
 const companion = new URL("../../companion/quick-reference.html", import.meta.url);
+const guideImages = new Map([
+  ["/docs/header-banner-trend.webp", "image/webp"],
+  ["/tests/golden/02-chart.png", "image/png"],
+  ["/tests/golden/04-ticker.png", "image/png"],
+  ["/tests/golden/07-alert-replay.png", "image/png"]
+]);
 const fixture = {
   version: 1,
   watchlist: [{symbol: "AAPL", venue: "XNGS"}, {symbol: "IBM", venue: "XNYS"}],
@@ -127,6 +133,17 @@ async function openPage(profile) {
   return page;
 }
 
+
+async function verifyGuide(page) {
+  await page.wait("document.querySelector('.title-banner')?.naturalWidth > 0");
+  await page.wait("[...document.querySelectorAll('.screen-image img')].every(img => img.naturalWidth > 0)");
+  assert.equal(await page.evaluate("!byId('quick-reference').hidden && byId('configure-watch').hidden && byId('connection').hidden"), true);
+  assert.equal(await page.evaluate("document.querySelector('[aria-controls=quick-reference]').getAttribute('aria-pressed')"), "true");
+  assert.equal(await page.evaluate("byId('bear-mark').getBoundingClientRect().width >= 96"), true);
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.screen-card')].map(card => [card.querySelector('h3').textContent, card.querySelectorAll('.screen-pin').length, card.querySelectorAll('.screen-key li').length])"),
+    [["Chart", 7, 7], ["Ticker", 5, 5], ["Alert Replay", 5, 5]]);
+}
+
 async function verifyAP(page, source) {
   const setupCode = randomBytes(4).toString("hex");
   const calls = [];
@@ -137,6 +154,10 @@ async function verifyAP(page, source) {
     const {pathname} = new URL(request.url, "http://localhost");
     if (pathname === "/") {
       response.writeHead(200, {"Content-Type": "text/html; charset=utf-8"}).end(source);
+      return;
+    }
+    if (guideImages.has(pathname)) {
+      response.writeHead(200, {"Content-Type": guideImages.get(pathname)}).end(await readFile(new URL(".." + pathname, companion)));
       return;
     }
     if (!["/api/status", "/api/config", "/api/logs", "/api/test"].includes(pathname)) {
@@ -187,6 +208,7 @@ async function verifyAP(page, source) {
     await page.command("Page.navigate", {url: "http://127.0.0.1:" + server.address().port + "/?transport=ap"});
     await page.wait("document.querySelector('#overview')?.children.length === 7");
     await page.wait("byId('bear-mark').complete && byId('bear-mark').naturalWidth > 0");
+    await verifyGuide(page);
     assert.equal(await page.evaluate("byId('bear-mark').src.startsWith('data:image/png;')"), true);
     assert.deepEqual(await page.evaluate("[byId('palette').selectedOptions[0].text, ...chosenColors()]"),
       ["Split Signal", "#64e9ff", "#ff7b90"]);
@@ -271,8 +293,10 @@ async function verifyAP(page, source) {
     assert.equal(await page.evaluate("getComputedStyle(document.querySelector('.grid')).display"), "none");
     assert.equal(await page.evaluate("getComputedStyle(byId('device-tools')).display"), "none");
     assert.notEqual(await page.evaluate("getComputedStyle(byId('quick-reference')).display"), "none");
-    const {data} = await page.command("Page.printToPDF");
-    assert.equal(Buffer.from(data, "base64").subarray(0, 5).toString(), "%PDF-");
+    const {data} = await page.command("Page.printToPDF", {preferCSSPageSize: true, printBackground: true});
+    const pdf = Buffer.from(data, "base64").toString("latin1");
+    assert.equal(pdf.slice(0, 5), "%PDF-");
+    assert.equal((pdf.match(/\/Type\s*\/Page\b/g) || []).length, 1, "the guide prints on a single page");
     await page.command("Emulation.setEmulatedMedia", {media: ""});
     await page.evaluate("document.querySelector('[aria-controls=quick-reference]').click()");
     assert.equal(await page.evaluate("byId('quick-reference').hidden || !byId('connection').hidden"), false);
@@ -322,6 +346,8 @@ async function verifySerial(page) {
   });
   await page.command("Page.navigate", {url: companion.href});
   await page.wait("location.protocol === 'file:' && document.querySelector('#overview')?.children.length === 7");
+  await verifyGuide(page);
+  await page.evaluate("document.querySelector('[aria-controls=configure-watch]').click()");
   await page.evaluate("byId('connect-usb').click()");
   await page.wait("byId('connection-state').textContent === 'Connected over USB'");
   await page.evaluate("byId('range').value = '3M'; byId('settings').requestSubmit()");

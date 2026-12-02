@@ -40,3 +40,9 @@ The release check still requires hands-on button and touch use, the worn-watch v
 ## Split Signal and QRC update
 
 The simulator rebuilt with the selected red and blue boot mark and passed the offline market checks and nine screenshot replays. The browser suite exercised the new companion tabs, both simulated setup transports, the blue/red signed colors, and the device-test requests. The Coinbase public ticker and four chart ranges were verified separately on the desktop. The updated ESP32 production firmware compiled with the private-feed option enabled. Windows reported COM3 was in use, so device installation, the Casio Wi-Fi transfer, and physical checks of the updated firmware remain pending.
+
+## Annotated quick reference
+
+The browser suite passed with the desktop page and with the HTML generated for the watch hotspot. All four guide images loaded in the bundled page, and the card printed on one A4 page. The simulated hotspot and desktop Web Serial flows still passed. The simulator checks and all nine deterministic screenshot scenarios passed in an isolated build.
+
+The WebP copy of the corrected banner reduced the bundled setup page from about 2.32 MB to 261 KB while preserving the PNG master. The production ESP32 build used 2,053,077 of 6,553,600 bytes of application flash, down from 4,111,653 bytes with the PNG title. Static RAM stayed at 61,480 bytes. These checks ran without accessing the watch.

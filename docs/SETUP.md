@@ -1,6 +1,6 @@
 # Bear Watch setup
 
-[Open the companion](../companion/quick-reference.html) on a computer. In **Configure Watch**, you can edit the watchlist and try the display controls before connecting a watch. The same companion opens over the watch’s setup Wi-Fi.
+From a local checkout, [open the companion](../companion/quick-reference.html) in Chrome or Edge. In **Configure Watch**, you can edit the watchlist and try the display controls before connecting a watch. The same companion opens over the watch’s setup Wi-Fi.
 
 ## Connect
 
@@ -48,4 +48,4 @@ The movement alarm covers a rise or fall of the configured magnitude. The thresh
 - Press either button to wake a dimmed screen.
 - Hold **right** for 1.5 seconds to enter or leave setup.
 
-Open **Quick Reference Card** for the controls on screen, or select **Print reference** to print the card.
+The companion opens on **Quick Reference Card**. The numbered Chart, Ticker, and Alert Replay images explain each screen element. Select **Print reference** for the one-page A4 guide, or choose **Configure Watch** to connect.

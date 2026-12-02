@@ -19,7 +19,9 @@ Ten original marks generated with the built-in ImageGen model. Select a thumbnai
 </tr>
 </table>
 
-The [selected red and blue Split Signal mark](../bear-mark-split.png) also appears on the watch and setup companion. The [GitHub banner](../../docs/header-banner-split.png) uses the Casio README banner as a layout reference and the Bear Watch simulator capture for its round watch face.
+The [selected red and blue Split Signal mark](../bear-mark-split.png) also appears on the watch and setup companion. The [GitHub banner](../../docs/header-banner-trend.png) uses the Casio README banner as a layout reference and the Bear Watch simulator capture for its round watch face.
+
+The [banner archive](banner-versions) preserves the earlier versions.
 
 ## Prompts
 
@@ -84,3 +86,7 @@ Recolor only the selected Split Signal bear’s filled facets. Preserve its angu
 ### Matching GitHub banner
 
 Keep the wide composition, watch display, text, and near-black background of the original banner. Replace the left mark with Split Signal. Change the warm UI accents and `WATCH` headline accent to fluorescent blue, and use light red for the negative percentage and chart. Finish by filling the thin white outer edge strips with near-black charcoal while preserving the banner layout.
+
+### Final chart adjustment
+
+Keep the approved banner and replace only the small watch plot with a clear downward trend, a brief rebound, and a final point below the dashed comparison line. Keep the displayed daily change at −0.61%.

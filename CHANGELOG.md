@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The companion opens on a one-page quick reference with the corrected banner, larger Split Signal mark, and maps for Chart, Ticker, and Alert Replay.
+
 - Split Signal artwork and fluorescent blue gains / light red losses on the watch and companion.
 - Casio-style setup companion tabs with live device status, recent events and display, vibration, and speaker checks.
 - Opt-in keyless Coinbase spot quotes and candles for a private watch build.
