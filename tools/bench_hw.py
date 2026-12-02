@@ -1,0 +1,167 @@
+"""Run hardware serial QA and record timing summaries from the fixture build."""
+
+import argparse
+import json
+import statistics
+import time
+
+import serial
+
+
+class Watch:
+    def __init__(self, connection):
+        self.connection = connection
+        self.sequence = 1
+
+    def command(self, command, **extra):
+        ident = self.sequence
+        self.sequence += 1
+        packet = {"id": ident, "cmd": command, **extra}
+        frame = ("@JSON " + json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii")
+        retry = command in ("get_status", "get_config") or (
+            command == "qa" and extra.get("step") in ("status", "range", "cursor", "bench_reset", "raise", "ack")
+        )
+        for attempt in range(2 if retry else 1):
+            if attempt:
+                self.connection.write(b"\n")
+            self.connection.write(frame)
+            self.connection.flush()
+            until = time.monotonic() + (2 if retry else 4)
+            while time.monotonic() < until:
+                line = self.connection.readline()
+                if not line.startswith(b"@JSON "):
+                    continue
+                try:
+                    decoded = json.loads(line[6:])
+                except json.JSONDecodeError:
+                    continue
+                if decoded.get("id") != ident:
+                    continue
+                if not decoded.get("ok"):
+                    raise RuntimeError(decoded.get("error", "command failed"))
+                time.sleep(.025)
+                return decoded
+        raise TimeoutError(f"No device response for {command} {extra.get('step', '')}")
+
+    def step(self, name, **extra):
+        return self.command("qa", step=name, **extra)["qa"]
+
+
+def expect(condition, description):
+    if not condition:
+        raise AssertionError(description)
+    print(f"PASS {description}", flush=True)
+
+
+def run_suite(watch, rounds):
+    saved = watch.command("get_config")["config"]
+    try:
+        boot = watch.step("status")
+        print("DEVICE", json.dumps({k: boot[k] for k in ("panelWidth", "panelHeight", "imu", "battery", "heapFree")}))
+        expect(boot["panelWidth"] in (466, 468) and boot["panelHeight"] == boot["panelWidth"],
+               "AMOLED geometry from hardware driver")
+        expect(boot["imu"], "BMI270 detected")
+        expect(not watch.command("get_status")["status"].get("password"), "status avoids password fields")
+        watch.step("raise")
+        if watch.step("status")["screen"] != "chart":
+            watch.step("left")
+        before = watch.step("range", value=1)
+        advanced = watch.step("right")
+        expect(advanced["symbol"] != before["symbol"] and advanced["range"] == "1W",
+               "logical Right preserves range and advances")
+        expect(watch.step("left")["screen"] == "ticker", "logical Left toggles Ticker")
+        watch.step("swipe")
+        expect(watch.step("row", value=0)["screen"] == "chart", "ticker scroll and row selection")
+        expect(watch.step("up")["alarm"], "rise activates replay and haptic scheduler")
+        expect(not watch.step("ack")["alarm"], "alarm acknowledgment cancels rise")
+        expect(watch.step("down")["alarm"], "drop activates replay and haptic scheduler")
+        expect(not watch.step("ack")["alarm"], "alarm acknowledgment cancels drop")
+        alternate = watch.command("set_config", config={"palette": "alternate"})["config"]
+        expect(alternate["palette"] == "alternate", "setup publishes changed palette")
+        expect(watch.command("get_config")["config"]["palette"] == "alternate", "read-back matches NVS save")
+        expect("password" not in alternate["wifi"] and "twelveData" not in alternate["credentials"],
+               "settings response masks credentials")
+
+        expected = watch.step("range", value=2)
+        time.sleep(1.5)
+        watch.step("reboot")
+        time.sleep(2.5)
+        if watch.connection.is_open:
+            watch.connection.close()
+        for attempt in range(12):
+            try:
+                watch.connection.open()
+                break
+            except serial.SerialException:
+                if attempt == 11:
+                    raise
+                time.sleep(.4)
+        restored = watch.step("status")
+        expect(restored["palette"] == "alternate", "palette persists through an ESP32 restart")
+        expect(restored["symbol"] == expected["symbol"] and restored["range"] == "3M",
+               "symbol and range persist through an ESP32 restart")
+
+        watch.step("hotspot_on")
+        time.sleep(.5)
+        expect(watch.step("status")["hotspot"], "physical ESP32 access point starts")
+        expect(watch.command("get_status")["status"]["mode"] == "setup", "setup status is available over USB")
+        watch.step("hotspot_off")
+        time.sleep(.4)
+        expect(not watch.step("status")["hotspot"], "physical ESP32 access point stops")
+
+        results = {False: [], True: []}
+        for _ in range(rounds):
+            for cache in (False, True):
+                watch.step("range", value=3)
+                watch.step("cursor", value=0)
+                time.sleep(.03)
+                watch.step("bench_reset", cache=cache)
+                for index in range(1, 31):
+                    watch.step("cursor", value=index * 2)
+                time.sleep(.12)
+                metrics = watch.step("status")
+                timing = {k: metrics[k] for k in ("drawAvgUs", "drawMaxUs", "drawCount",
+                                                  "loopAvgUs", "flushAvgUs", "fps", "heapMin")}
+                results[cache].append(timing)
+                print("ROUND", json.dumps({"cached": cache, **timing}), flush=True)
+        for cache, timings in results.items():
+            if timings:
+                median = {key: statistics.median(row[key] for row in timings) for key in timings[0]}
+                print("MEDIAN", json.dumps({"cached": cache, **median}), flush=True)
+        watch.step("bench_reset", cache=True)
+        watch.step("raise")
+        time.sleep(21)
+        expect(watch.step("status")["dimmed"], "device loop enters dim standby after inactivity")
+        expect(not watch.step("raise")["dimmed"], "simulated motion input restores device display state")
+    finally:
+        settings = {"palette": saved["palette"], "upColor": saved["upColor"], "downColor": saved["downColor"]}
+        watch.command("set_config", config=settings)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", required=True)
+    parser.add_argument("--rounds", type=int, default=3)
+    parser.add_argument("--production-smoke", action="store_true")
+    options = parser.parse_args()
+    with serial.Serial(options.port, 115200, timeout=.25) as connection:
+        time.sleep(.8)
+        connection.reset_input_buffer()
+        watch = Watch(connection)
+        if options.production_smoke:
+            status = watch.command("get_status")["status"]
+            expect(status["version"] == 1 and status["mode"] == "watch", "production image boots and responds over USB")
+            config = watch.command("get_config")["config"]
+            expect(bool(config["watchlist"]), "production settings include a watchlist")
+            try:
+                watch.step("status")
+            except RuntimeError as error:
+                expect(str(error) == "unknown_command", "production image excludes QA commands")
+            else:
+                raise AssertionError("Production image enabled QA commands")
+        else:
+            run_suite(watch, options.rounds)
+
+
+if __name__ == "__main__":
+    main()

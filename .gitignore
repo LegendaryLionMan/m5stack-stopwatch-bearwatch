@@ -1,0 +1,11 @@
+.pio/
+.vscode/
+.qa/
+*.tmp
+*.log
+*.local.json
+.env
+.env.*
+include/watch_config.h
+__pycache__/
+*.local.bmp

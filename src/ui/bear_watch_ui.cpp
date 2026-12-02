@@ -1,0 +1,772 @@
+#include "ui/bear_watch_ui.hpp"
+#include "ui/bear_mark.h"
+
+#include <lvgl.h>
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <limits>
+#include <string>
+#include <vector>
+
+namespace bear::ui {
+namespace {
+
+constexpr int kSize = 468;
+constexpr int kChartWidth = 356;
+constexpr int kChartHeight = 107;
+constexpr int kPlotInset = 13;
+constexpr int kTickerTop = 124;
+constexpr int kTickerStep = 78;
+constexpr int kTickerHeight = 68;
+constexpr int kTickerLeft = 63;
+constexpr int kTickerWidth = 342;
+constexpr int kSparkWidth = 55;
+constexpr int kSparkHeight = 29;
+constexpr int kSwipeThreshold = 34;
+constexpr uint32_t kBackground = 0x090D11;
+constexpr uint32_t kPanel = 0x121A20;
+constexpr uint32_t kSelectedPanel = 0x19252B;
+constexpr uint32_t kInk = 0xF1F6F7;
+constexpr uint32_t kSecondary = 0xADBDC2;
+constexpr uint32_t kQuiet = 0x819299;
+constexpr uint32_t kGrid = 0x29383D;
+constexpr uint32_t kAccent = 0xF0B481;
+constexpr uint32_t kWarning = 0xECC087;
+constexpr std::array<const char *, 4> kRanges = {"1D", "1W", "3M", "1Y"};
+
+#if LV_FONT_MONTSERRAT_48
+const lv_font_t *const kPriceFont = &lv_font_montserrat_48;
+#elif LV_FONT_MONTSERRAT_40
+const lv_font_t *const kPriceFont = &lv_font_montserrat_40;
+#else
+const lv_font_t *const kPriceFont = LV_FONT_DEFAULT;
+#endif
+#if LV_FONT_MONTSERRAT_34
+const lv_font_t *const kTitleFont = &lv_font_montserrat_34;
+#elif LV_FONT_MONTSERRAT_32
+const lv_font_t *const kTitleFont = &lv_font_montserrat_32;
+#else
+const lv_font_t *const kTitleFont = LV_FONT_DEFAULT;
+#endif
+#if LV_FONT_MONTSERRAT_24
+const lv_font_t *const kTickerFont = &lv_font_montserrat_24;
+#else
+const lv_font_t *const kTickerFont = LV_FONT_DEFAULT;
+#endif
+#if LV_FONT_MONTSERRAT_20
+const lv_font_t *const kChangeFont = &lv_font_montserrat_20;
+#else
+const lv_font_t *const kChangeFont = LV_FONT_DEFAULT;
+#endif
+#if LV_FONT_MONTSERRAT_16
+const lv_font_t *const kSmallFont = &lv_font_montserrat_16;
+#else
+const lv_font_t *const kSmallFont = LV_FONT_DEFAULT;
+#endif
+#if LV_FONT_MONTSERRAT_14
+const lv_font_t *const kMicroFont = &lv_font_montserrat_14;
+#else
+const lv_font_t *const kMicroFont = LV_FONT_DEFAULT;
+#endif
+
+struct Sample {
+    int32_t x;
+    int32_t y;
+    int32_t index;
+
+    bool operator==(const Sample &other) const {
+        return x == other.x && y == other.y && index == other.index;
+    }
+};
+
+struct Plot {
+    std::vector<Sample> samples;
+    std::vector<Sample> projected;
+    Sample first{};
+    Sample last{};
+    int previousCloseY = -1;
+    int cursor = -1;
+    uint32_t color = kAccent;
+    bool replay = false;
+    bool dimmed = false;
+};
+
+struct TickerObjects {
+    lv_obj_t *panel = nullptr;
+    lv_obj_t *symbol = nullptr;
+    lv_obj_t *detail = nullptr;
+    lv_obj_t *venue = nullptr;
+    lv_obj_t *price = nullptr;
+    lv_obj_t *change = nullptr;
+    lv_obj_t *sparkline = nullptr;
+    Plot sparkPlot;
+};
+
+struct Views {
+    lv_obj_t *boot = nullptr;
+    lv_obj_t *chart = nullptr;
+    lv_obj_t *ticker = nullptr;
+    lv_obj_t *clock = nullptr;
+    lv_obj_t *heading = nullptr;
+    lv_obj_t *brandDash = nullptr;
+    lv_obj_t *chartSymbol = nullptr;
+    lv_obj_t *chartName = nullptr;
+    lv_obj_t *price = nullptr;
+    lv_obj_t *change = nullptr;
+    lv_obj_t *plot = nullptr;
+    lv_obj_t *empty = nullptr;
+    lv_obj_t *cursor = nullptr;
+    lv_obj_t *replayPrices = nullptr;
+    lv_obj_t *chartFooter = nullptr;
+    lv_obj_t *chartStatus = nullptr;
+    lv_obj_t *tickerStatus = nullptr;
+    lv_obj_t *tickerTitle = nullptr;
+    std::array<lv_obj_t *, 4> chip{};
+    std::array<lv_obj_t *, 4> chipText{};
+    std::array<TickerObjects, 3> row{};
+    Plot chartPlot;
+    ActionHandler handler = nullptr;
+    Screen active = Screen::Boot;
+    lv_point_t tickerStart{};
+    int cursorTouch = -1;
+    bool tickerPressed = false;
+    bool chartPressed = false;
+};
+
+Views g;
+
+uint32_t dimColor(uint32_t rgb, bool dimmed) {
+    if (!dimmed) return rgb;
+    const uint32_t red = ((rgb >> 16) & 0xFF) * 64U / 100U;
+    const uint32_t green = ((rgb >> 8) & 0xFF) * 64U / 100U;
+    const uint32_t blue = (rgb & 0xFF) * 64U / 100U;
+    return (red << 16) | (green << 8) | blue;
+}
+
+uint32_t signedColor(int direction, const Palette &palette, uint32_t neutral) {
+    if (direction == 0) return neutral;
+    return direction > 0 ? palette.up : palette.down;
+}
+
+uint32_t statusColor(const char *status) {
+    if (status && (std::strstr(status, "OFFLINE") || std::strstr(status, "Offline") ||
+                   std::strstr(status, "STALE") || std::strstr(status, "Stale") ||
+                   std::strstr(status, "FAILED") || std::strstr(status, "Failed"))) {
+        return kWarning;
+    }
+    return kSecondary;
+}
+
+const char *safeText(const char *text) {
+    return text ? text : "";
+}
+
+void show(lv_obj_t *obj, bool visible) {
+    if (visible == !lv_obj_has_flag(obj, LV_OBJ_FLAG_HIDDEN)) return;
+    if (visible) lv_obj_remove_flag(obj, LV_OBJ_FLAG_HIDDEN);
+    else lv_obj_add_flag(obj, LV_OBJ_FLAG_HIDDEN);
+}
+
+void setText(lv_obj_t *label, const char *text) {
+    text = safeText(text);
+    struct Substitution {
+        const char *punctuation;
+        char replacement;
+    };
+    static constexpr Substitution substitutes[] = {
+        {"\xE2\x80\x93", '-'},  // En dash
+        {"\xE2\x80\x94", '-'},  // Em dash
+        {"\xE2\x88\x92", '-'},  // Minus sign
+        {"\xC2\xB7", '/'},      // Middle dot
+    };
+    std::string normalized;
+    for (const auto &substitution : substitutes) {
+        if (!std::strstr(text, substitution.punctuation)) continue;
+        if (normalized.empty()) normalized = text;
+        const std::size_t length = std::strlen(substitution.punctuation);
+        std::size_t offset = 0;
+        while ((offset = normalized.find(substitution.punctuation, offset)) != std::string::npos) {
+            normalized.replace(offset, length, 1, substitution.replacement);
+            ++offset;
+        }
+    }
+    if (!normalized.empty()) text = normalized.c_str();
+    if (std::strcmp(lv_label_get_text(label), text) != 0) lv_label_set_text(label, text);
+}
+
+void setFittedText(lv_obj_t *label, const char *text, int width, const lv_font_t *large,
+              const lv_font_t *medium, const lv_font_t *small) {
+    text = safeText(text);
+    const lv_font_t *chosen = small;
+    for (const auto *font : {large, medium}) {
+        lv_point_t size{};
+        lv_text_get_size(&size, text, font, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (size.x <= width) {
+            chosen = font;
+            break;
+        }
+    }
+    if (lv_obj_get_style_text_font(label, LV_PART_MAIN) != chosen) {
+        lv_obj_set_style_text_font(label, chosen, LV_PART_MAIN);
+    }
+    setText(label, text);
+}
+
+void setInk(lv_obj_t *object, uint32_t rgb) {
+    const lv_color_t color = lv_color_hex(rgb);
+    if (!lv_color_eq(lv_obj_get_style_text_color(object, LV_PART_MAIN), color)) {
+        lv_obj_set_style_text_color(object, color, LV_PART_MAIN);
+    }
+}
+
+void setBackground(lv_obj_t *object, uint32_t rgb) {
+    const lv_color_t color = lv_color_hex(rgb);
+    if (!lv_color_eq(lv_obj_get_style_bg_color(object, LV_PART_MAIN), color)) {
+        lv_obj_set_style_bg_color(object, color, LV_PART_MAIN);
+    }
+}
+
+lv_obj_t *box(lv_obj_t *parent, int x, int y, int width, int height) {
+    lv_obj_t *object = lv_obj_create(parent);
+    lv_obj_remove_style_all(object);
+    lv_obj_set_pos(object, x, y);
+    lv_obj_set_size(object, width, height);
+    lv_obj_remove_flag(object, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_remove_flag(object, LV_OBJ_FLAG_CLICKABLE);
+    return object;
+}
+
+void solid(lv_obj_t *object, uint32_t rgb, int radius) {
+    lv_obj_set_style_radius(object, radius, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(object, LV_OPA_COVER, LV_PART_MAIN);
+    setBackground(object, rgb);
+}
+
+lv_obj_t *label(lv_obj_t *parent, int x, int y, int width, const lv_font_t *font,
+                uint32_t rgb, lv_text_align_t align = LV_TEXT_ALIGN_LEFT) {
+    lv_obj_t *object = lv_label_create(parent);
+    lv_obj_remove_style_all(object);
+    lv_obj_set_pos(object, x, y);
+    lv_obj_set_size(object, width, lv_font_get_line_height(font));
+    lv_obj_set_style_text_font(object, font, LV_PART_MAIN);
+    lv_obj_set_style_text_align(object, align, LV_PART_MAIN);
+    setInk(object, rgb);
+    lv_label_set_long_mode(object, LV_LABEL_LONG_DOT);
+    lv_label_set_text(object, "");
+    return object;
+}
+
+void drawLine(lv_layer_t *layer, int x1, int y1, int x2, int y2, uint32_t color,
+              int width = 1, lv_opa_t opacity = LV_OPA_COVER,
+              int dashWidth = 0, int dashGap = 0) {
+    lv_draw_line_dsc_t line;
+    lv_draw_line_dsc_init(&line);
+    line.p1.x = x1;
+    line.p1.y = y1;
+    line.p2.x = x2;
+    line.p2.y = y2;
+    line.color = lv_color_hex(color);
+    line.width = width;
+    line.opa = opacity;
+    line.dash_width = dashWidth;
+    line.dash_gap = dashGap;
+    line.round_start = width > 1;
+    line.round_end = width > 1;
+    lv_draw_line(layer, &line);
+}
+
+void drawBox(lv_layer_t *layer, int x, int y, int width, int height, int radius,
+             uint32_t color, lv_opa_t opacity = LV_OPA_COVER) {
+    lv_draw_rect_dsc_t style;
+    lv_draw_rect_dsc_init(&style);
+    style.bg_color = lv_color_hex(color);
+    style.bg_opa = opacity;
+    style.radius = radius;
+    const lv_area_t area{x, y, x + width - 1, y + height - 1};
+    lv_draw_rect(layer, &style, &area);
+}
+
+bool goodPoint(const Point &point) {
+    return point.timestamp > 0 && std::isfinite(point.price) && point.price > 0;
+}
+
+class Domain {
+public:
+    Domain(int64_t start, int64_t finish) : start_(start), finish_(finish),
+        fixedTime_(start > 0 && finish > start) {}
+
+    void add(const Point &point) {
+        if (!goodPoint(point)) return;
+        if (!fixedTime_) {
+            if (start_ == 0) start_ = point.timestamp;
+            start_ = std::min(start_, point.timestamp);
+            finish_ = std::max(finish_, point.timestamp);
+        }
+        if (contains(point.timestamp)) addPrice(point.price);
+    }
+
+    void addPrice(double price) {
+        low_ = std::min(low_, price);
+        high_ = std::max(high_, price);
+    }
+
+    bool contains(int64_t timestamp) const {
+        return !fixedTime_ || (timestamp >= start_ && timestamp <= finish_);
+    }
+
+    Sample position(const Point &point, int inset, int width, int height, int32_t index) const {
+        double timeFraction = 0.5;
+        if (finish_ > start_) {
+            timeFraction = static_cast<double>(point.timestamp - start_) /
+                           static_cast<double>(finish_ - start_);
+        }
+        const double valueFraction = high_ > low_ ? (point.price - low_) / (high_ - low_) : 0.5;
+        return {inset + scaled(timeFraction, width - 2 * inset - 1),
+                inset + scaled(1.0 - valueFraction, height - 2 * inset - 1),
+                index};
+    }
+
+private:
+    static int scaled(double fraction, int length) {
+        return static_cast<int>(std::lround(std::clamp(fraction, 0.0, 1.0) * length));
+    }
+
+    int64_t start_ = 0;
+    int64_t finish_ = 0;
+    bool fixedTime_ = false;
+    double low_ = std::numeric_limits<double>::infinity();
+    double high_ = -std::numeric_limits<double>::infinity();
+};
+
+void project(Plot &plot, const Domain &domain, const Point *points, std::size_t count,
+             int inset, int width, int height) {
+    plot.projected.clear();
+    if (!points) return;
+    for (std::size_t index = 0; index < count; ++index) {
+        const Point &point = points[index];
+        if (!goodPoint(point) || !domain.contains(point.timestamp)) continue;
+        plot.projected.push_back(domain.position(point, inset, width, height,
+                                                  static_cast<int32_t>(index)));
+    }
+}
+
+const Sample *cursorSample(const Plot &plot) {
+    if (plot.cursor < 0) return nullptr;
+    const auto found = std::find_if(plot.samples.begin(), plot.samples.end(),
+        [&](const Sample &sample) { return sample.index == plot.cursor; });
+    return found == plot.samples.end() ? nullptr : &*found;
+}
+
+void plotEvent(lv_event_t *event) {
+    lv_layer_t *layer = lv_event_get_layer(event);
+    lv_obj_t *object = lv_event_get_target_obj(event);
+    auto &plot = *static_cast<Plot *>(lv_event_get_user_data(event));
+    const bool mainChart = &plot == &g.chartPlot;
+    if (!layer) return;
+
+    lv_area_t area;
+    lv_obj_get_coords(object, &area);
+    const int x = area.x1;
+    const int y = area.y1;
+    const uint32_t trace = dimColor(plot.color, plot.dimmed);
+    if (mainChart) {
+        const uint32_t grid = dimColor(kGrid, plot.dimmed);
+        for (int row = 0; row < 3; ++row) {
+            const int lineY = y + kPlotInset + row * (kChartHeight - 2 * kPlotInset - 1) / 2;
+            drawLine(layer, x + kPlotInset, lineY, area.x2 - kPlotInset, lineY, grid);
+        }
+        if (plot.replay) {
+            const int lowX = std::min(plot.first.x, plot.last.x);
+            const int highX = std::max(plot.first.x, plot.last.x);
+            drawBox(layer, x + lowX, y + 6, std::max(2, highX - lowX + 1),
+                    kChartHeight - 12, 4, trace, LV_OPA_20);
+        }
+        if (plot.previousCloseY >= 0) {
+            const int lineY = y + plot.previousCloseY;
+            drawLine(layer, x + kPlotInset, lineY, area.x2 - kPlotInset, lineY,
+                     dimColor(kQuiet, plot.dimmed), 1, LV_OPA_COVER, 4, 4);
+        }
+    }
+
+    for (std::size_t i = 1; i < plot.samples.size(); ++i) {
+        const auto &from = plot.samples[i - 1];
+        const auto &to = plot.samples[i];
+        if (from.x == to.x && from.y == to.y) continue;
+        drawLine(layer, x + from.x, y + from.y, x + to.x, y + to.y, trace,
+                 mainChart ? 3 : 2);
+    }
+    if (plot.samples.size() == 1) {
+        const Sample &only = plot.samples.front();
+        drawBox(layer, x + only.x - 2, y + only.y - 2, 5, 5, 3, trace);
+    }
+
+    if (plot.replay) {
+        drawLine(layer, x + plot.first.x, y + plot.first.y, x + plot.last.x, y + plot.last.y,
+                 trace, 2, LV_OPA_70);
+        for (const Sample endpoint : {plot.first, plot.last}) {
+            drawBox(layer, x + endpoint.x - 5, y + endpoint.y - 5, 11, 11, 6, trace);
+            drawBox(layer, x + endpoint.x - 2, y + endpoint.y - 2, 5, 5, 3,
+                    dimColor(kBackground, plot.dimmed));
+        }
+    }
+    if (const Sample *selected = cursorSample(plot)) {
+        drawLine(layer, x + selected->x, y + 5, x + selected->x, area.y2 - 5,
+                 dimColor(kSecondary, plot.dimmed), 1, LV_OPA_70);
+        drawBox(layer, x + selected->x - 4, y + selected->y - 4, 9, 9, 5,
+                dimColor(kInk, plot.dimmed));
+    }
+}
+
+void updatePlot(lv_obj_t *object, Plot &plot, uint32_t color, bool dimmed, int cursor,
+                int closeY, bool replay, Sample from = {}, Sample to = {}) {
+    const bool pointsChanged = plot.samples != plot.projected;
+    if (pointsChanged) plot.samples.swap(plot.projected);
+    if (!pointsChanged && plot.color == color && plot.dimmed == dimmed &&
+        plot.cursor == cursor && plot.previousCloseY == closeY && plot.replay == replay &&
+        plot.first == from && plot.last == to) return;
+
+    plot.color = color;
+    plot.dimmed = dimmed;
+    plot.cursor = cursor;
+    plot.previousCloseY = closeY;
+    plot.replay = replay;
+    plot.first = from;
+    plot.last = to;
+    lv_obj_invalidate(object);
+}
+
+void updateChartPlot(const Frame &frame) {
+    Domain domain(frame.spanStart, frame.spanEnd);
+    if (frame.points) {
+        for (std::size_t i = 0; i < frame.pointCount; ++i) domain.add(frame.points[i]);
+    }
+    const bool replay = frame.replay && goodPoint(frame.replayFrom) && goodPoint(frame.replayTo) &&
+        domain.contains(frame.replayFrom.timestamp) && domain.contains(frame.replayTo.timestamp);
+    if (replay) {
+        domain.add(frame.replayFrom);
+        domain.add(frame.replayTo);
+    }
+    const bool priorClose = frame.hasPriorClose && std::isfinite(frame.priorClose) &&
+        frame.priorClose > 0;
+    if (priorClose) domain.addPrice(frame.priorClose);
+
+    project(g.chartPlot, domain, frame.points, frame.pointCount, kPlotInset, kChartWidth, kChartHeight);
+    const auto toPosition = [&](const Point &point) {
+        return domain.position(point, kPlotInset, kChartWidth, kChartHeight, -1);
+    };
+    const int colorDirection = replay
+        ? (frame.replayTo.price > frame.replayFrom.price) - (frame.replayTo.price < frame.replayFrom.price)
+        : frame.changeDirection;
+    updatePlot(g.plot, g.chartPlot, signedColor(colorDirection, frame.palette, kAccent),
+               frame.dimmed, frame.cursor,
+               priorClose ? toPosition({frame.spanStart, frame.priorClose}).y : -1, replay,
+               replay ? toPosition(frame.replayFrom) : Sample{},
+               replay ? toPosition(frame.replayTo) : Sample{});
+}
+
+void bootMark(lv_event_t *event) {
+    lv_layer_t *layer = lv_event_get_layer(event);
+    if (!layer) return;
+    drawBox(layer, 168, 148, 132, 132, 35, 0x1D252B);
+    drawBox(layer, 178, 158, 112, 112, 26, 0x11191E);
+    const auto drawMask = [layer](const uint64_t* rows, uint32_t color) {
+        for (int y = 0; y < 48; ++y) {
+            const uint64_t row = rows[y];
+            int x = 0;
+            while (x < 48) {
+                if (!(row & (uint64_t{1} << x))) { ++x; continue; }
+                const int first = x++;
+                while (x < 48 && (row & (uint64_t{1} << x))) ++x;
+                drawBox(layer, 186 + first * 2, 166 + y * 2, (x - first) * 2, 2, 0, color);
+            }
+        }
+    };
+    drawMask(kMarkHead, 0xF6B481);
+    drawMask(kMarkMuzzle, 0xE6D1B6);
+}
+
+void sendAction(Action action, int value = 0) {
+    if (g.handler) g.handler(action, value);
+}
+
+bool pointer(lv_point_t &position) {
+    lv_indev_t *input = lv_indev_active();
+    if (!input) return false;
+    lv_indev_get_point(input, &position);
+    return true;
+}
+
+void chartInput(lv_event_t *event) {
+    const auto code = lv_event_get_code(event);
+    if (code == LV_EVENT_RELEASED || code == LV_EVENT_PRESS_LOST) {
+        if (g.chartPressed && g.cursorTouch >= 0) sendAction(Action::ChartCursor, -1);
+        g.chartPressed = false;
+        g.cursorTouch = -1;
+        return;
+    }
+    if (code == LV_EVENT_PRESSED) g.chartPressed = true;
+    if ((code != LV_EVENT_PRESSED && code != LV_EVENT_PRESSING) || !g.chartPressed) return;
+
+    lv_point_t position{};
+    if (!pointer(position)) return;
+    lv_area_t area;
+    lv_obj_get_coords(g.plot, &area);
+    int32_t best = -1;
+    int32_t distance = kChartWidth + 1;
+    const int32_t x = std::clamp(position.x, area.x1, area.x2) - area.x1;
+    for (const auto &sample : g.chartPlot.samples) {
+        const int32_t delta = std::abs(sample.x - x);
+        if (delta >= distance) continue;
+        best = sample.index;
+        distance = delta;
+    }
+    if (best >= 0 && best != g.cursorTouch) {
+        g.cursorTouch = best;
+        sendAction(Action::ChartCursor, best);
+    }
+}
+
+void tickerInput(lv_event_t *event) {
+    const auto code = lv_event_get_code(event);
+    if (code == LV_EVENT_PRESSED) {
+        g.tickerPressed = pointer(g.tickerStart);
+        return;
+    }
+    if (code == LV_EVENT_PRESS_LOST) {
+        g.tickerPressed = false;
+        return;
+    }
+    if (code != LV_EVENT_RELEASED || !g.tickerPressed) return;
+
+    g.tickerPressed = false;
+    lv_point_t end{};
+    if (!pointer(end)) return;
+    const int dx = end.x - g.tickerStart.x;
+    const int dy = end.y - g.tickerStart.y;
+    if (std::abs(dy) > kSwipeThreshold && std::abs(dy) > std::abs(dx)) {
+        sendAction(dy < 0 ? Action::SwipeUp : Action::SwipeDown);
+        return;
+    }
+    if (std::abs(dx) > kSwipeThreshold || std::abs(dy) > kSwipeThreshold ||
+        end.x < kTickerLeft || end.x >= kTickerLeft + kTickerWidth ||
+        g.tickerStart.x < kTickerLeft || g.tickerStart.x >= kTickerLeft + kTickerWidth) return;
+    for (int i = 0; i < 3; ++i) {
+        const int y = kTickerTop + i * kTickerStep;
+        if (!lv_obj_has_flag(g.row[i].panel, LV_OBJ_FLAG_HIDDEN) &&
+            end.y >= y && end.y < y + kTickerHeight &&
+            g.tickerStart.y >= y && g.tickerStart.y < y + kTickerHeight) {
+            sendAction(Action::SelectAsset, i);
+            return;
+        }
+    }
+}
+
+void rangeEvent(lv_event_t *event) {
+    const auto *selection = static_cast<const int32_t *>(lv_event_get_user_data(event));
+    sendAction(Action::SelectRange, *selection);
+}
+
+void buildChart(lv_obj_t *root) {
+    g.chart = box(root, 0, 0, kSize, kSize);
+    g.chartSymbol = label(g.chart, 133, 87, 202, kTickerFont, kInk, LV_TEXT_ALIGN_CENTER);
+    g.chartName = label(g.chart, 74, 116, 320, kSmallFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.price = label(g.chart, 62, 142, 344, kPriceFont, kInk, LV_TEXT_ALIGN_CENTER);
+    g.change = label(g.chart, 53, 203, 362, kChangeFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.plot = box(g.chart, 56, 236, kChartWidth, kChartHeight);
+    solid(g.plot, kPanel, 15);
+    lv_obj_add_flag(g.plot, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(g.plot, LV_OBJ_FLAG_PRESS_LOCK);
+    lv_obj_add_event_cb(g.plot, plotEvent, LV_EVENT_DRAW_MAIN, &g.chartPlot);
+    lv_obj_add_event_cb(g.plot, chartInput, LV_EVENT_ALL, nullptr);
+    g.empty = label(g.plot, 20, 43, kChartWidth - 40, kSmallFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.cursor = label(g.chart, 54, 344, 360, kMicroFont, kAccent, LV_TEXT_ALIGN_CENTER);
+    g.replayPrices = label(g.chart, 54, 360, 360, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.chartFooter = label(g.chart, 102, 422, 264, kSmallFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    g.chartStatus = label(g.chart, 126, 441, 216, kMicroFont, kQuiet, LV_TEXT_ALIGN_CENTER);
+
+    static std::array<int32_t, 4> ids = {0, 1, 2, 3};
+    for (std::size_t i = 0; i < kRanges.size(); ++i) {
+        g.chip[i] = box(g.chart, 92 + 73 * static_cast<int>(i), 375, 65, 37);
+        solid(g.chip[i], kPanel, 18);
+        lv_obj_add_flag(g.chip[i], LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(g.chip[i], rangeEvent, LV_EVENT_SHORT_CLICKED,
+                            &ids[i]);
+        g.chipText[i] = label(g.chip[i], 0, 8, 65, kSmallFont, kInk, LV_TEXT_ALIGN_CENTER);
+        setText(g.chipText[i], kRanges[i]);
+    }
+}
+
+void buildTicker(lv_obj_t *root) {
+    g.ticker = box(root, 0, 0, kSize, kSize);
+    lv_obj_add_flag(g.ticker, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_flag(g.ticker, LV_OBJ_FLAG_PRESS_LOCK);
+    lv_obj_add_event_cb(g.ticker, tickerInput, LV_EVENT_ALL, nullptr);
+    g.tickerTitle = label(g.ticker, 112, 75, 244, kTitleFont, kInk, LV_TEXT_ALIGN_CENTER);
+    setText(g.tickerTitle, "Ticker");
+    g.tickerStatus = label(g.ticker, 104, 389, 260, kSmallFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+
+    for (std::size_t i = 0; i < g.row.size(); ++i) {
+        auto &row = g.row[i];
+        row.panel = box(g.ticker, kTickerLeft, kTickerTop + static_cast<int>(i) * kTickerStep,
+                        kTickerWidth, kTickerHeight);
+        solid(row.panel, kPanel, 16);
+        row.symbol = label(row.panel, 17, 7, 134, kTickerFont, kInk);
+        row.detail = label(row.panel, 17, 35, 142, kMicroFont, kSecondary);
+        row.venue = label(row.panel, 17, 50, 170, kMicroFont, kQuiet);
+        row.sparkline = box(row.panel, 153, 10, kSparkWidth, kSparkHeight);
+        lv_obj_add_event_cb(row.sparkline, plotEvent, LV_EVENT_DRAW_MAIN, &row.sparkPlot);
+        row.price = label(row.panel, 210, 7, 115, kTickerFont, kInk, LV_TEXT_ALIGN_RIGHT);
+        row.change = label(row.panel, 155, 39, 170, kSmallFont, kSecondary, LV_TEXT_ALIGN_RIGHT);
+    }
+}
+
+void renderChart(const Frame &frame) {
+    setText(g.chartSymbol, frame.symbol);
+    setText(g.chartName, frame.name);
+    setFittedText(g.price, frame.price, 344, kPriceFont, kTitleFont, kTickerFont);
+    setText(g.change, frame.change);
+    setInk(g.chartSymbol, dimColor(kInk, frame.dimmed));
+    setInk(g.chartName, dimColor(kSecondary, frame.dimmed));
+    setInk(g.price, dimColor(kInk, frame.dimmed));
+    setInk(g.change, dimColor(signedColor(frame.changeDirection, frame.palette, kSecondary), frame.dimmed));
+
+    setBackground(g.plot, dimColor(kPanel, frame.dimmed));
+    updateChartPlot(frame);
+    setText(g.empty, (frame.emptyText && frame.emptyText[0]) ? frame.emptyText : "No history available");
+    setInk(g.empty, dimColor(kSecondary, frame.dimmed));
+    show(g.empty, g.chartPlot.samples.empty() && !g.chartPlot.replay);
+
+    if (frame.replay) {
+        setText(g.cursor, frame.cursorTime);
+        show(g.cursor, safeText(frame.cursorTime)[0]);
+        setText(g.replayPrices, frame.cursorPrice);
+        setInk(g.replayPrices, dimColor(kSecondary, frame.dimmed));
+        show(g.replayPrices, safeText(frame.cursorPrice)[0]);
+    } else {
+        const bool hasCursor = cursorSample(g.chartPlot) && (safeText(frame.cursorTime)[0] ||
+                                                            safeText(frame.cursorPrice)[0]);
+        char cursorReadout[128] = {};
+        if (hasCursor) {
+            const char *divider = (safeText(frame.cursorTime)[0] && safeText(frame.cursorPrice)[0])
+                ? "  /  " : "";
+            std::snprintf(cursorReadout, sizeof(cursorReadout), "%s%s%s", safeText(frame.cursorTime),
+                          divider, safeText(frame.cursorPrice));
+        }
+        show(g.cursor, hasCursor);
+        setText(g.cursor, cursorReadout);
+        show(g.replayPrices, false);
+    }
+    setInk(g.cursor, dimColor(kAccent, frame.dimmed));
+
+    setText(g.chartFooter, frame.span);
+    setInk(g.chartFooter, dimColor(frame.replay ? kAccent : kSecondary, frame.dimmed));
+    setText(g.chartStatus, frame.status);
+    setInk(g.chartStatus, dimColor(statusColor(frame.status), frame.dimmed));
+    for (std::size_t i = 0; i < kRanges.size(); ++i) {
+        const bool selected = frame.selectedRange == static_cast<int>(i);
+        setBackground(g.chip[i], dimColor(selected ? kAccent : kPanel, frame.dimmed));
+        setInk(g.chipText[i], selected ? kBackground : dimColor(kSecondary, frame.dimmed));
+    }
+}
+
+void renderTicker(const Frame &frame) {
+    setInk(g.tickerTitle, dimColor(kInk, frame.dimmed));
+    setText(g.tickerStatus, frame.status);
+    setInk(g.tickerStatus, dimColor(statusColor(frame.status), frame.dimmed));
+    for (std::size_t i = 0; i < g.row.size(); ++i) {
+        auto &row = g.row[i];
+        const auto &data = frame.ticker[i];
+        const bool visible = safeText(data.symbol)[0];
+        show(row.panel, visible);
+        if (!visible) continue;
+        const bool selected = frame.selectedAsset == static_cast<int>(i);
+        setBackground(row.panel, dimColor(selected ? kSelectedPanel : kPanel, frame.dimmed));
+        setText(row.symbol, data.symbol);
+        setInk(row.symbol, dimColor(selected ? kAccent : kInk, frame.dimmed));
+
+        const bool hasStatus = safeText(data.status)[0];
+        setText(row.detail, hasStatus ? data.status : data.name);
+        setInk(row.detail, dimColor(hasStatus ? statusColor(data.status) : kSecondary, frame.dimmed));
+        setText(row.venue, data.venue);
+        setInk(row.venue, dimColor(kQuiet, frame.dimmed));
+        show(row.venue, frame.tickerShowsVenue);
+
+        setFittedText(row.price, data.price, 115, kTickerFont, kChangeFont, kSmallFont);
+        setInk(row.price, dimColor(kInk, frame.dimmed));
+        setFittedText(row.change, data.change, 170, kSmallFont, kMicroFont, kMicroFont);
+        const uint32_t changeColor = signedColor(data.changeDirection, frame.palette, kSecondary);
+        setInk(row.change, dimColor(changeColor, frame.dimmed));
+
+        const bool showSparkline = frame.tickerShowsSparklines && data.sparkline && data.sparklineCount;
+        show(row.sparkline, showSparkline);
+        if (showSparkline) {
+            Domain domain(0, 0);
+            for (std::size_t j = 0; j < data.sparklineCount; ++j) domain.add(data.sparkline[j]);
+            project(row.sparkPlot, domain, data.sparkline, data.sparklineCount, 3,
+                    kSparkWidth, kSparkHeight);
+            updatePlot(row.sparkline, row.sparkPlot, changeColor, frame.dimmed, -1, -1, false);
+        }
+    }
+}
+
+}  // namespace
+
+void init(ActionHandler handler) {
+    g.handler = handler;
+    if (g.boot) return;
+
+    auto *root = lv_screen_active();
+    lv_obj_remove_style_all(root);
+    solid(root, kBackground, 0);
+    lv_obj_remove_flag(root, LV_OBJ_FLAG_SCROLLABLE);
+    g.boot = box(root, 0, 0, kSize, kSize);
+    lv_obj_add_event_cb(g.boot, bootMark, LV_EVENT_DRAW_MAIN, nullptr);
+    auto *wordmark = label(g.boot, 96, 294, 276, kTitleFont, kInk, LV_TEXT_ALIGN_CENTER);
+    setText(wordmark, "Bear Watch");
+    buildChart(root);
+    buildTicker(root);
+
+    g.clock = label(root, 138, 38, 192, kSmallFont, kInk, LV_TEXT_ALIGN_CENTER);
+    g.heading = label(root, 138, 62, 192, kMicroFont, kAccent, LV_TEXT_ALIGN_CENTER);
+    lv_obj_set_style_text_letter_space(g.heading, 2, LV_PART_MAIN);
+    setText(g.heading, "BEAR WATCH");
+    g.brandDash = box(root, 218, 82, 32, 2);
+    solid(g.brandDash, kAccent, 1);
+
+    show(g.chart, false);
+    show(g.ticker, false);
+    show(g.clock, false);
+    show(g.heading, false);
+    show(g.brandDash, false);
+}
+
+void render(const Frame &frame) {
+    if (!g.boot) return;
+    if (frame.screen != g.active) {
+        g.chartPressed = false;
+        g.tickerPressed = false;
+        g.cursorTouch = -1;
+        g.active = frame.screen;
+    }
+    show(g.boot, frame.screen == Screen::Boot);
+    show(g.chart, frame.screen == Screen::Chart);
+    show(g.ticker, frame.screen == Screen::Ticker);
+    show(g.clock, frame.screen != Screen::Boot);
+    show(g.heading, frame.screen == Screen::Chart);
+    show(g.brandDash, frame.screen == Screen::Chart);
+
+    setText(g.heading, frame.replay ? "ALERT REPLAY" : "BEAR WATCH");
+    setText(g.clock, frame.clock);
+    setInk(g.clock, dimColor(kInk, frame.dimmed));
+    setInk(g.heading, dimColor(kAccent, frame.dimmed));
+    setBackground(g.brandDash, dimColor(kAccent, frame.dimmed));
+
+    if (frame.screen == Screen::Chart) renderChart(frame);
+    else if (frame.screen == Screen::Ticker) renderTicker(frame);
+}
+
+}  // namespace bear::ui

@@ -1,0 +1,54 @@
+<div align="center">
+
+<img src="assets/bear-mark.png" alt="" width="72">
+
+# BEAR WATCH
+
+**Market moves at a glance · M5Stack StopWatch**
+
+<img src="tests/golden/02-chart.png" alt="Chart" width="220"> <img src="tests/golden/04-ticker.png" alt="Ticker" width="220"> <img src="tests/golden/07-alert-replay.png" alt="Alert Replay" width="220">
+
+[Quick Reference and Setup](companion/quick-reference.html) · [Data sources](docs/DATA.md) · [Hardware](docs/HARDWARE.md) · [Verification](docs/TESTING.md)
+
+</div>
+
+Bear Watch is a standalone ESP32 watch app with Chart, Ticker, and a wrist-raise glance. Alert Replay highlights the two price samples behind a movement alert. The simulator uses synthetic market data. Live mode uses the device’s own Wi-Fi and explicitly qualified provider routes.
+
+| Input | Action |
+| --- | --- |
+| Left | Toggle Chart and Ticker |
+| Right on Chart | Next instrument, keeping the selected range |
+| Hold Right for 1.5 seconds | Open or close setup Wi-Fi |
+| Range chip / drag on Chart | Change time range / inspect a sample |
+| Swipe up or down / tap in Ticker | Scroll one row / open its Chart |
+| Either button during an alarm | Silence and keep the replay visible |
+
+## Run the simulator
+
+Install [PlatformIO](https://platformio.org/) and MSYS2 UCRT64 SDL2 at `C:\msys64\ucrt64`. Use Windows PowerShell from this checkout.
+
+```powershell
+$env:Path = "C:\msys64\ucrt64\bin;" + $env:Path
+pio run -e native
+.\.pio\build\native\program.exe
+powershell -NoProfile -ExecutionPolicy Bypass -File tools\qa_native.ps1
+```
+
+Use Left/Right arrow keys, numbers 1–4 for ranges, the mouse for taps and drags, R to simulate waking, A to preview an alarm, and O to mark the cache offline. P writes an ignored local screenshot.
+
+## Build for StopWatch
+
+```powershell
+pio run -e m5stack-stopwatch
+pio run -e m5stack-stopwatch -t upload --upload-port COM3
+```
+
+The QA variant is `m5stack-stopwatch-qa`. Its synthetic feed and serial test commands are for device QA, and its settings are stored separately. Flash `m5stack-stopwatch` for regular use.
+
+Open [Quick Reference and Setup](companion/quick-reference.html) in Chrome or Edge for Web Serial setup, or hold Right and follow the watch’s setup Wi-Fi instructions. Venue mapping, account qualification and quota budgeting are documented in [Data sources](docs/DATA.md).
+
+## Project and release
+
+The UI and market model are shared by the SDL and ESP32 entry points. `src/hw` holds the hardware adapters. The setup page is embedded from its canonical HTML during the device build. Casio StopWatch platform code was reused under its MIT license.
+
+See [Testing](docs/TESTING.md) for build, hardware, and live-feed evidence and [Release](docs/RELEASE.md) for the 1.0.0 publication runbook.

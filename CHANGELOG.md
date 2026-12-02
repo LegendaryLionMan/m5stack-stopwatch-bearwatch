@@ -1,0 +1,8 @@
+# Changelog
+
+## Unreleased
+
+- Standalone Bear Watch firmware and SDL simulator with Chart, Ticker, and Alert Replay.
+- Wrist-raise standby, configurable price-movement rules, and distinct rise/drop vibration patterns.
+- Local Web Serial and setup Wi-Fi with matching previews, Google Finance watchlist import, and saved appearance.
+- Qualified per-instrument feed routes and an offline simulator and firmware QA workflow.

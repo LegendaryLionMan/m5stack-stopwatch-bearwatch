@@ -1,0 +1,405 @@
+#include "hw/quotes.h"
+#include "provider_roots.h"
+
+#include <Arduino.h>
+#include <HTTPClient.h>
+#include <M5Unified.h>
+#include <WiFi.h>
+#include <WiFiClientSecure.h>
+#include <esp_heap_caps.h>
+#include <esp_sntp.h>
+#include <atomic>
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <cstring>
+#include <ctime>
+#include <memory>
+
+#if __has_include("watch_config.h")
+#include "watch_config.h"
+#endif
+#ifndef BEAR_TWELVE_DISPLAY
+#define BEAR_TWELVE_DISPLAY ""
+#endif
+#ifndef BEAR_TWELVE_REALTIME
+#define BEAR_TWELVE_REALTIME ""
+#endif
+#ifndef BEAR_EOD_DISPLAY
+#define BEAR_EOD_DISPLAY ""
+#endif
+#ifndef BEAR_TWELVE_PER_MINUTE
+#define BEAR_TWELVE_PER_MINUTE 0
+#endif
+#ifndef BEAR_TWELVE_PER_DAY
+#define BEAR_TWELVE_PER_DAY 0
+#endif
+
+namespace bear::device {
+namespace {
+constexpr size_t kBodyLimit = 96 * 1024;
+constexpr uint32_t kWifiLimitMs = 10500;
+constexpr uint32_t kBurstBudgetMs = 30000;
+constexpr int kRequestTimeoutMs = 3500;
+constexpr unsigned kMinuteAllowance = BEAR_TWELVE_PER_MINUTE * 4U / 5U;
+constexpr unsigned kDayAllowance = BEAR_TWELVE_PER_DAY * 4U / 5U;
+struct CreditWindow {
+    Timestamp minute = -1;
+    Timestamp day = -1;
+    unsigned minuteUsed = 0;
+    unsigned dayUsed = 0;
+
+    bool reserve(Timestamp now) {
+        if (now / 60 != minute) { minute = now / 60; minuteUsed = 0; }
+        if (now / 86400 != day) { day = now / 86400; dayUsed = 0; }
+        if (!kMinuteAllowance || minuteUsed >= kMinuteAllowance ||
+            (kDayAllowance && dayUsed >= kDayAllowance)) return false;
+        ++minuteUsed;
+        ++dayUsed;
+        return true;
+    }
+};
+CreditWindow credits;
+std::atomic<bool> clockTrusted{false};
+std::atomic<bool> workerBusy{false};
+QueueHandle_t results = nullptr;
+
+void onTimeSync(timeval*) { clockTrusted.store(true); }
+
+bool permitted(const char* policy, const Instrument& inst) {
+    const std::string entry = inst.venue + ":" + inst.ticker;
+    const char* begin = policy;
+    while (*begin) {
+        const char* end = strchr(begin, ',');
+        if (!end) return begin == entry;
+        if (entry.size() == static_cast<size_t>(end - begin) &&
+            std::memcmp(begin, entry.data(), entry.size()) == 0) return true;
+        begin = end + 1;
+    }
+    return false;
+}
+
+bool eodIdentity(const Instrument& inst) {
+    return (inst.ticker == "DAX" && inst.venue == "INDEXDB") ||
+           (inst.venue == "XFRA" && (inst.ticker == "ABEC" || inst.ticker == "AMZ"));
+}
+
+class Body final : public Stream {
+public:
+    Body() : bytes_(static_cast<char*>(heap_caps_malloc(kBodyLimit + 1,
+                      MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT))) {}
+    ~Body() override { heap_caps_free(bytes_); }
+    char* data() {
+        if (bytes_) bytes_[size_] = '\0';
+        return bytes_;
+    }
+    size_t size() const { return size_; }
+    int available() override { return 0; }
+    int read() override { return -1; }
+    int peek() override { return -1; }
+    void flush() override {}
+    size_t write(uint8_t value) override { return write(&value, 1); }
+    size_t write(const uint8_t* buffer, size_t size) override {
+        if (!bytes_ || size > kBodyLimit - size_) { setWriteError(); return 0; }
+        std::memcpy(bytes_ + size_, buffer, size);
+        size_ += size;
+        return size;
+    }
+private:
+    char* bytes_;
+    size_t size_ = 0;
+};
+
+class JsonPsram final : public ArduinoJson::Allocator {
+public:
+    void* allocate(size_t size) override {
+        return heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+    void deallocate(void* pointer) override { heap_caps_free(pointer); }
+    void* reallocate(void* pointer, size_t size) override {
+        return heap_caps_realloc(pointer, size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    }
+};
+
+bool getJson(WiFiClientSecure& tls, const std::string& url, JsonDocument& doc,
+             const JsonDocument& filter, bool& throttled) {
+    if (url.compare(0, sizeof("https://api.twelvedata.com/") - 1, "https://api.twelvedata.com/") == 0 &&
+        !credits.reserve(static_cast<Timestamp>(time(nullptr)))) {
+        throttled = true;
+        return false;
+    }
+    HTTPClient http;
+    http.setConnectTimeout(kRequestTimeoutMs);
+    http.setTimeout(kRequestTimeoutMs);
+    if (!http.begin(tls, url.c_str())) return false;
+    const int code = http.GET();
+    throttled = throttled || code == 429;
+    if (code != 200 || http.getSize() > static_cast<int>(kBodyLimit)) return false;
+    Body body;
+    if (!body.data() || http.writeToStream(&body) <= 0 || body.getWriteError()) return false;
+    if (deserializeJson(doc, body.data(), body.size(), DeserializationOption::Filter(filter),
+                        DeserializationOption::NestingLimit(8))) return false;
+    const auto status = doc["status"] | "";
+    return strcmp(status, "error") != 0;
+}
+
+std::string twIdentity(const Instrument& inst) {
+    if (inst.ticker == "DAX" && inst.venue == "INDEXDB") return "isin=DE0008469008";
+    std::string key = "symbol=" + inst.ticker;
+    if (inst.venue != "AGG") key += "&mic_code=" + inst.venue;
+    return key;
+}
+
+bool twVerified(JsonObjectConst result, const Instrument& inst) {
+    const char* ticker = result["symbol"] | "";
+    const char* mic = result["mic_code"] | "";
+    const char* currency = result["currency"] | "";
+    if (inst.ticker != ticker || inst.currency != currency) return false;
+    return inst.venue == "AGG" || inst.venue == "INDEXDB" || inst.venue == mic;
+}
+
+Timestamp fromUtc(const char* date) {
+    if (!date) return 0;
+    tm value{};
+    if (!strptime(date, "%Y-%m-%d %H:%M:%S", &value)) {
+        value = {};
+        if (!strptime(date, "%Y-%m-%d", &value)) return 0;
+    }
+    // Firmware time zone is UTC.
+    return static_cast<Timestamp>(mktime(&value));
+}
+
+double number(JsonVariantConst value) {
+    if (value.is<const char*>()) {
+        const char* start = value.as<const char*>();
+        char* end = nullptr;
+        const double parsed = std::strtod(start, &end);
+        return end && end != start && *end == '\0' ? parsed : 0;
+    }
+    return value.as<double>();
+}
+
+JsonDocument historyFilter(bool eod) {
+    JsonDocument result;
+    auto add = [](JsonObject object, const char* timestamp) {
+        object[timestamp] = true;
+        for (const char* field : {"open", "high", "low", "close"}) object[field] = true;
+    };
+    if (eod) {
+        add(result.to<JsonArray>().add<JsonObject>(), "date");
+    } else {
+        result["status"] = true;
+        auto meta = result["meta"].to<JsonObject>();
+        for (const char* field : {"symbol", "mic_code", "currency"}) meta[field] = true;
+        add(result["values"].to<JsonArray>().add<JsonObject>(), "datetime");
+    }
+    return result;
+}
+
+CandleSeries historyFor(WiFiClientSecure& tls, const Config& config, const PriceJob& job,
+                               Timestamp now, bool& throttled) {
+    const auto source = provider(job.instrument, config);
+    const bool eod = source == Provider::Eod;
+    const bool dailyOnly = feed(job.instrument, config) == FeedType::EndOfDay;
+    if (source == Provider::None || (dailyOnly && job.range == HistoryRange::Day)) return {};
+    constexpr const char* intervals[] = {"5min", "30min", "1day", "1day"};
+    constexpr int lookbacks[] = {3, 7, 93, 366};
+    constexpr unsigned limits[] = {295, 340, 98, 370};
+    const unsigned slot = static_cast<unsigned>(job.range);
+    if (slot > 3) return {};
+    char start[19];
+    const auto date = static_cast<time_t>(now - static_cast<Timestamp>(lookbacks[slot]) * 86400);
+    tm dateValue{};
+    gmtime_r(&date, &dateValue);
+    if (!std::strftime(start, sizeof(start), "%Y-%m-%d", &dateValue)) return {};
+    std::string url;
+    if (eod) {
+        const auto ticker = job.instrument.venue == "INDEXDB" ? std::string("GDAXI.INDX") :
+                            job.instrument.ticker + ".F";
+        url = "https://eodhd.com/api/eod/" + ticker +
+              "?fmt=json&period=d&from=" + start + "&api_token=" + config.eodhd;
+    } else {
+        url = "https://api.twelvedata.com/time_series?" + twIdentity(job.instrument) +
+              "&interval=" + (dailyOnly ? "1day" : intervals[slot]) + "&outputsize=" +
+              std::to_string(limits[slot]) + "&timezone=UTC&prepost=false&adjust=none&apikey=" +
+              config.twelveData;
+    }
+    JsonPsram allocator;
+    JsonDocument doc(&allocator);
+    if (!getJson(tls, url, doc, historyFilter(eod), throttled)) return {};
+    if (!eod && !twVerified(doc["meta"].as<JsonObjectConst>(), job.instrument)) return {};
+    auto rows = eod ? doc.as<JsonArrayConst>() : doc["values"].as<JsonArrayConst>();
+    CandleSeries candles;
+    candles.reserve(std::min<size_t>(rows.size(), 370));
+    const Timestamp historySession = latestMarketSessionId(job.instrument, now);
+    for (JsonObjectConst item : rows) {
+        if (candles.size() == 370) break;
+        const Timestamp timestamp = fromUtc(item[eod ? "date" : "datetime"].as<const char*>());
+        if (timestamp <= 0) continue;
+        if (job.range == HistoryRange::Day) {
+            if (job.instrument.type == AssetType::Crypto) {
+                if (timestamp < now - 86400 || timestamp > now) continue;
+            } else if (marketSessionId(job.instrument, timestamp) != historySession) {
+                if (!candles.empty()) break;
+                continue;
+            }
+        } else if (timestamp < now - static_cast<Timestamp>(lookbacks[slot]) * 86400) {
+            continue;
+        }
+        candles.push_back({timestamp, number(item["open"]), number(item["high"]),
+                           number(item["low"]), number(item["close"])});
+    }
+    return candles;
+}
+
+std::optional<Quote> fetchQuote(WiFiClientSecure& tls, const Config& config, const PriceJob& job,
+                                bool& throttled) {
+    const auto source = provider(job.instrument, config);
+    const auto freshness = feed(job.instrument, config);
+    if (source == Provider::None) return {};
+    if (source == Provider::Eod) {
+        auto historyJob = job;
+        historyJob.range = HistoryRange::Week;
+        const auto data = historyFor(tls, config, historyJob, time(nullptr), throttled);
+        if (data.empty()) return {};
+        const auto& current = data.back();
+        Quote quote;
+        quote.price = current.close;
+        quote.timestamp = current.time;
+        quote.session = SessionState::Closed;
+        if (data.size() >= 2 && data[data.size() - 2].close > 0) {
+            quote.previousClose = data[data.size() - 2].close;
+            quote.hasPreviousClose = true;
+            quote.dailyChangePercent = (quote.price / quote.previousClose - 1) * 100;
+            quote.hasDailyChange = true;
+        }
+        return quote;
+    }
+    const std::string url = "https://api.twelvedata.com/quote?" + twIdentity(job.instrument) +
+                            (freshness == FeedType::EndOfDay ? "&interval=1day" : "&interval=1min") +
+                            "&prepost=false&timezone=UTC&apikey=" + config.twelveData;
+    JsonDocument filter;
+    for (const char* field : {"symbol", "mic_code", "currency", "close", "timestamp",
+                              "is_market_open", "previous_close", "status", "datetime"})
+        filter[field] = true;
+    JsonDocument doc;
+    if (!getJson(tls, url, doc, filter, throttled) || !twVerified(doc.as<JsonObjectConst>(), job.instrument)) return {};
+    Quote quote;
+    quote.price = number(doc["close"]);
+    quote.timestamp = doc["timestamp"].as<Timestamp>();
+    if (freshness != FeedType::EndOfDay && quote.timestamp > 0) quote.timestamp += 60;
+    const auto now = static_cast<Timestamp>(time(nullptr));
+    if (!std::isfinite(quote.price) || quote.price <= 0 || quote.timestamp <= 0 || quote.timestamp > now) return {};
+    if (job.instrument.type == AssetType::Crypto) quote.session = SessionState::AlwaysOpen;
+    else if (doc["is_market_open"].is<bool>()) {
+        quote.session = doc["is_market_open"].as<bool>() ? marketSession(job.instrument, now) : SessionState::Closed;
+    }
+    quote.sessionId = marketSessionId(job.instrument, quote.timestamp);
+    if (freshness == FeedType::EndOfDay && number(doc["previous_close"]) > 0) {
+        quote.previousClose = number(doc["previous_close"]);
+        quote.hasPreviousClose = true;
+        quote.dailyChangePercent = (quote.price / quote.previousClose - 1) * 100;
+        quote.hasDailyChange = true;
+    }
+    return quote;
+}
+
+void task(void* raw) {
+    auto request = std::unique_ptr<Request>(static_cast<Request*>(raw));
+    auto result = std::make_unique<Result>();
+    result->generation = request->generation;
+    WiFi.mode(WIFI_STA);
+    WiFi.setAutoReconnect(false);
+    WiFi.begin(request->config.ssid.c_str(), request->config.password.c_str());
+    auto connectAt = millis();
+    while (WiFi.status() != WL_CONNECTED && millis() - connectAt < kWifiLimitMs)
+        vTaskDelay(pdMS_TO_TICKS(80));
+    result->connected = WiFi.status() == WL_CONNECTED;
+    if (result->connected && !clockTrusted.load()) {
+        sntp_set_time_sync_notification_cb(onTimeSync);
+        configTime(0, 0, "time.cloudflare.com", "pool.ntp.org", "time.google.com");
+        const auto wait = millis();
+        while (!clockTrusted.load() && millis() - wait < 4500)
+            vTaskDelay(pdMS_TO_TICKS(75));
+    }
+    result->validTime = clockTrusted.load() && time(nullptr) >= 1704067200;
+    if (result->connected && result->validTime) {
+        WiFiClientSecure tls;
+        tls.setCACert(kProviderRoots);
+        tls.setHandshakeTimeout(5);
+        for (const auto& item : request->prices) {
+            const bool exhausted = result->throttled || millis() - connectAt >= kBurstBudgetMs;
+            auto quote = exhausted ? std::optional<Quote>{} : fetchQuote(tls, request->config, item, result->throttled);
+            result->prices.push_back({item.slot, static_cast<Timestamp>(time(nullptr)), quote});
+        }
+        if (request->history && !result->throttled && millis() - connectAt < kBurstBudgetMs) {
+            result->history = request->history;
+            result->candles = historyFor(tls, request->config, *request->history, time(nullptr), result->throttled);
+        }
+    }
+    WiFi.disconnect(false, false);
+    WiFi.mode(WIFI_OFF);
+    request.reset();
+    auto* completed = result.release();
+    if (xQueueSend(results, &completed, 0) != pdPASS) delete completed;
+    workerBusy.store(false);
+    vTaskDelete(nullptr);
+}
+}  // namespace
+
+Provider provider(const Instrument& inst, const Config& config) {
+    if (!config.twelveData.empty() && (permitted(BEAR_TWELVE_DISPLAY, inst) ||
+                                     permitted(BEAR_TWELVE_REALTIME, inst)))
+        return Provider::Twelve;
+    if (!config.eodhd.empty() && eodIdentity(inst) && permitted(BEAR_EOD_DISPLAY, inst))
+        return Provider::Eod;
+    return Provider::None;
+}
+
+FeedType feed(const Instrument& inst, const Config& config) {
+    const auto source = provider(inst, config);
+    if (source == Provider::Eod || (source == Provider::Twelve && inst.venue == "XFRA" &&
+                                   !permitted(BEAR_TWELVE_REALTIME, inst)))
+        return FeedType::EndOfDay;
+    return source == Provider::Twelve && permitted(BEAR_TWELVE_REALTIME, inst) ?
+           FeedType::Realtime : FeedType::Delayed;
+}
+
+bool rosterWithinBudget(const Config& config) {
+    size_t credits = 0, concurrent = 0;
+    for (const auto& item : config.watchlist) {
+        Instrument instrument;
+        instrument.ticker = item.symbol;
+        instrument.venue = item.venue;
+        if (provider(instrument, config) != Provider::Twelve) continue;
+        if (feed(instrument, config) == FeedType::EndOfDay) { credits += 4; continue; }
+        ++concurrent;
+        credits += item.venue == "AGG" ? 288 : item.venue == "XFRA" ? 168 :
+                   item.venue == "INDEXDB" ? 103 : 79;
+    }
+    constexpr unsigned dailyLimit = BEAR_TWELVE_PER_DAY;
+    constexpr unsigned minuteLimit = BEAR_TWELVE_PER_MINUTE;
+    return (concurrent == 0 && credits == 0) ||
+           (minuteLimit && concurrent + 1 <= kMinuteAllowance &&
+            (!dailyLimit || credits + 12 <= kDayAllowance));
+}
+
+void initQuotes() { results = xQueueCreate(1, sizeof(Result*)); }
+bool syncClockTrusted() { return clockTrusted.load(); }
+bool quoteWorkerBusy() { return workerBusy.load(); }
+
+bool launchQuotes(Request request) {
+    if (!results || workerBusy.exchange(true)) return false;
+    auto* data = new Request(std::move(request));
+    if (xTaskCreatePinnedToCore(task, "bear_market", 8192, data, 1, nullptr, 0) == pdPASS) return true;
+    delete data;
+    workerBusy.store(false);
+    return false;
+}
+
+std::unique_ptr<Result> takeQuotes() {
+    Result* value = nullptr;
+    if (results && xQueueReceive(results, &value, 0) == pdTRUE) return std::unique_ptr<Result>(value);
+    return {};
+}
+}  // namespace bear::device
