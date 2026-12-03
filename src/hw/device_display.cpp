@@ -8,6 +8,9 @@
 #include <esp_timer.h>
 #endif
 #include <lvgl.h>
+#ifdef BEAR_WATCH_LIVE_QA
+#include <cstring>
+#endif
 #include <utility/M5IOE1_Class.hpp>
 
 namespace watch {
@@ -21,6 +24,10 @@ constexpr uint32_t kExpanderProbeDelayMs = 50;
 uint8_t * s_buffer_a = nullptr;
 uint8_t * s_buffer_b = nullptr;
 bool s_flush_logged = false;
+#ifdef BEAR_WATCH_LIVE_QA
+uint8_t* s_capture = nullptr;
+size_t s_capturedPixels = 0;
+#endif
 
 void flush(lv_display_t * display, const lv_area_t * area, uint8_t * pixels) {
 #if STOPWATCH_BENCH
@@ -28,6 +35,17 @@ void flush(lv_display_t * display, const lv_area_t * area, uint8_t * pixels) {
 #endif
     const int32_t width = area->x2 - area->x1 + 1;
     const int32_t height = area->y2 - area->y1 + 1;
+#ifdef BEAR_WATCH_LIVE_QA
+    if (s_capture) {
+        const auto stride = lv_display_get_horizontal_resolution(display) * sizeof(uint16_t);
+        const auto rowBytes = width * sizeof(uint16_t);
+        for (int row = 0; row < height; ++row) {
+            const auto offset = (area->y1 + row) * stride + area->x1 * sizeof(uint16_t);
+            std::memcpy(s_capture + offset, pixels + row * rowBytes, rowBytes);
+        }
+        s_capturedPixels += static_cast<size_t>(width) * height;
+    }
+#endif
     M5.Display.pushImage(
         area->x1, area->y1, width, height,
         reinterpret_cast<const lgfx::rgb565_t *>(pixels));
@@ -170,6 +188,20 @@ bool begin_display() {
     M5.Display.setBrightness(160);
     return true;
 }
+
+#ifdef BEAR_WATCH_LIVE_QA
+bool capture_display_frame(uint8_t* destination, size_t bytes) {
+    auto* display = lv_display_get_default();
+    const auto pixelCount = static_cast<size_t>(M5.Display.width()) * M5.Display.height();
+    if (!display || !destination || bytes != pixelCount * sizeof(uint16_t)) return false;
+    s_capturedPixels = 0;
+    s_capture = destination;
+    lv_obj_invalidate(lv_display_get_screen_active(display));
+    lv_refr_now(display);
+    s_capture = nullptr;
+    return s_capturedPixels == pixelCount;
+}
+#endif
 
 void poll_display() {
     M5.update();

@@ -1,4 +1,5 @@
 #include "hw/quotes.h"
+#include "app/chart_mode.h"
 #include "hw/provider_time.h"
 #include "provider_roots.h"
 
@@ -217,6 +218,40 @@ std::string isoUtc(Timestamp timestamp) {
     return result;
 }
 
+double coinbasePreviousClose(WiFiClientSecure& tls, const char* product, Timestamp quoteTime) {
+    struct DailyReference {
+        Timestamp day = 0;
+        Timestamp retryAfter = 0;
+        double close = 0;
+    };
+    static std::array<DailyReference, 2> cache;
+    auto& reference = cache[strcmp(product, "BTC-USD") == 0 ? 0 : 1];
+    constexpr Timestamp daySeconds = 86400;
+    const auto day = quoteTime - quoteTime % daySeconds;
+    if (reference.day != day) reference = {day, 0, 0};
+    const auto now = static_cast<Timestamp>(time(nullptr));
+    if (reference.close > 0 || now < reference.retryAfter) return reference.close;
+    reference.retryAfter = now + 900;
+
+    const auto start = isoUtc(day - daySeconds);
+    const auto end = isoUtc(day);
+    if (start.empty() || end.empty()) return 0;
+    const std::string url = std::string(kCoinbaseProducts) + product +
+                            "/candles?granularity=86400&start=" + start + "&end=" + end;
+    JsonDocument filter;
+    filter.to<JsonArray>().add(true);
+    JsonDocument doc;
+    bool referenceThrottled = false;
+    if (!getJson(tls, url, doc, filter, referenceThrottled)) return 0;
+    for (JsonArrayConst row : doc.as<JsonArrayConst>()) {
+        if (row.size() < 5 || row[0].as<Timestamp>() != day - daySeconds) continue;
+        const auto close = number(row[4]);
+        if (std::isfinite(close) && close > 0) reference.close = close;
+        break;
+    }
+    return reference.close;
+}
+
 std::optional<Quote> coinbaseQuote(WiFiClientSecure& tls, const Instrument& inst, bool& throttled) {
     const auto* product = coinbaseProduct(inst);
     if (!product) return {};
@@ -235,6 +270,10 @@ std::optional<Quote> coinbaseQuote(WiFiClientSecure& tls, const Instrument& inst
         quote.timestamp > static_cast<Timestamp>(time(nullptr))) return {};
     quote.session = SessionState::AlwaysOpen;
     quote.sessionId = marketSessionId(inst, quote.timestamp);
+    if (kDailyChartOnly) {
+        quote.previousClose = coinbasePreviousClose(tls, product, quote.timestamp);
+        quote.hasPreviousClose = quote.previousClose > 0;
+    }
     return quote;
 }
 

@@ -78,3 +78,19 @@ The native simulator sent real LVGL pointer events to each range chip, including
 The native simulator verified the 2.2-second minimum, opening-chart and visible Ticker readiness, missing and failed feed fallbacks, the 32-second maximum wait, and the dim timer starting at reveal. Two runs produced ten matching screenshots. Only the startup reference changed, and the transparent mark and wordmark were inspected at 468 × 468. The standalone market checks and companion tests passed, including the one-page A4 print.
 
 Both ESP32 targets built with the final companion page. The production build used 2,244,317 bytes of application flash and 61,896 bytes of static RAM. A physical cold boot remains to be checked with working Wi-Fi, unavailable Wi-Fi, and a restored Ticker view. The StopWatch’s USB serial interface was unavailable during this run.
+
+### Hardware startup retest
+
+Both instrumented ESP32 builds passed. The USB startup snapshot records the view, elapsed time, and available chart, quotes and visible sparklines at the splash-to-face transition. The QA image opened after 2.201 seconds with fixture data. Production opened after 6.403 seconds with two live crypto quotes. The selected stock had no configured feed.
+
+A production restart with an unavailable Wi-Fi network opened after 10.638 seconds with no quotes or chart. The original Casio Wi-Fi was restored, and the next boot opened after 9.212 seconds with both quotes. The settings matched their pretest values. The first upload verified, but the app did not answer until a watchdog reset. The flashed production image subsequently reported over USB.
+
+The simulator checks and both companion browser flows remained green.
+
+## Daily-only mode and USB display capture · 3 December 2026
+
+The simulator passed 27 checks in daily-only mode and 30 with the range switch re-enabled. Two daily-mode renders produced ten matching screenshots. The companion verifies that hidden range and sparkline controls leave the stored preferences out of the save patch.
+
+On production hardware, the daily-only image reopened Chart in 16.530 seconds with the selected 1D history and both live crypto quotes ready. It reported zero visible sparklines and preserved Wi-Fi and the saved preferences. Production continued to reject the QA commands. The live QA profile captured the actual 468 × 468 startup frame sent to the AMOLED driver over USB.
+
+The live QA device reopened its saved Ticker in 12.043 seconds with the selected ETH 1D chart and both quotes ready. The market worker reported only 1D chart history. USB navigation opened Chart, and the captures showed the startup mark, quote-only Ticker, and the live ETH 1D plot with signed changes. After restoring production, the watch opened in 12.035 seconds with the chart and both quotes ready. The original Wi-Fi, settings and starting view were verified. All three ESP32 variants built successfully.

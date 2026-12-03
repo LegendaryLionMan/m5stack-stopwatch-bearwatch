@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/settings.h"
+#include "app/chart_mode.h"
 #include "market/market.h"
 #include "ui/bear_watch_ui.hpp"
 #include <array>
@@ -26,7 +27,7 @@ public:
     bool paint();
     void setConnection(bool online, bool setup = false, bool configured = true);
     void refresh() { dirty_ = true; }
-#ifdef BEAR_WATCH_QA
+#if defined(BEAR_WATCH_QA) || defined(BEAR_WATCH_LIVE_QA)
     void useRenderCache(bool value) { renderCache_ = value; chartVersion_ = -1; }
 #endif
     void trigger(const AlarmEvent& event);
@@ -37,7 +38,9 @@ public:
     MarketModel& market() { return market_; }
     const std::vector<AssetId>& order() const { return order_; }
     AssetId selectedAsset() const { return order_[selected_]; }
-    HistoryRange selectedRange() const { return static_cast<HistoryRange>(range_); }
+    HistoryRange selectedRange() const {
+        return kDailyChartOnly ? HistoryRange::Day : static_cast<HistoryRange>(range_);
+    }
     bool dimmed() const { return dimmed_; }
     bool ticker() const { return ticker_; }
     bool candleChart() const { return config_.chartStyle == "candles"; }
@@ -79,7 +82,7 @@ private:
     Timestamp chartVersion_ = -1;
     AssetId chartAsset_ = AssetId::Count;
     HistoryRange chartRange_ = HistoryRange::Count;
-#ifdef BEAR_WATCH_QA
+#if defined(BEAR_WATCH_QA) || defined(BEAR_WATCH_LIVE_QA)
     bool renderCache_ = true;
 #else
     static constexpr bool renderCache_ = true;

@@ -82,6 +82,7 @@ int scenarios(const char* path) {
     ok &= shot("07-alert-replay.bmp");
     app->right(nowMs);
     app->touch(bear::ui::Action::SelectRange, 0, nowMs);
+    app->touch(bear::ui::Action::ChartCursor, -1, nowMs);
     app->setConnection(false);
     ok &= shot("08-offline.bmp");
     frame(nowMs + 20001);
@@ -138,10 +139,17 @@ int verify() {
     setFeed(restoredTicker, tickerAsset, bear::FeedType::EndOfDay);
     restoredTicker.market().failQuote(tickerAsset);
     restoredTicker.tick(splashMin, kQaEpoch, true);
-    check(restoredTicker.starting(), "restored Ticker waits for visible sparklines");
-    restoredTicker.market().failHistory(tickerAsset, bear::HistoryRange::Week);
-    restoredTicker.tick(splashMin + 1, kQaEpoch, true);
-    check(!restoredTicker.starting(), "a failed chart or quote attempt releases startup with a fallback");
+    if (bear::kDailyChartOnly) {
+        check(!restoredTicker.starting() && restoredTicker.selectedRange() == bear::HistoryRange::Day,
+              "daily-only startup does not wait for weekly sparklines");
+        check(restoredTicker.resume().range == 1 && restoredTicker.ticker(),
+              "the saved weekly range and Ticker view remain intact");
+    } else {
+        check(restoredTicker.starting(), "restored Ticker waits for visible sparklines");
+        restoredTicker.market().failHistory(tickerAsset, bear::HistoryRange::Week);
+        restoredTicker.tick(splashMin + 1, kQaEpoch, true);
+        check(!restoredTicker.starting(), "a failed chart or quote attempt releases startup with a fallback");
+    }
 
     bear::Watch offline;
     offline.start(0, cfg);
@@ -171,25 +179,39 @@ int verify() {
         lv_indev_read(input);
         frame(nowMs + 25);
     };
-    for (const int range : {1, 3, 0, 2}) {
-        tap(130 + 69 * range, 403);
-        check(static_cast<int>(app->selectedRange()) == range, "real pointer selects range chip");
+    if (bear::kDailyChartOnly) {
+        app->touch(bear::ui::Action::SelectRange, 3, nowMs);
+        check(app->selectedRange() == bear::HistoryRange::Day && app->resume().range == 0 &&
+              !app->startupHistoryPending(app->selectedAsset(), bear::HistoryRange::Year),
+              "a dormant range cannot change the chart or enqueue startup history");
+    } else {
+        for (const int range : {1, 3, 0, 2}) {
+            tap(130 + 69 * range, 403);
+            check(static_cast<int>(app->selectedRange()) == range, "real pointer selects range chip");
+        }
     }
     tap(100, 61);
     check(app->candleChart(), "real pointer switches to candlesticks");
     tap(100, 61);
     check(!app->candleChart(), "real pointer switches back to line");
     frame(nowMs + 20001);
-    tap(268, 403);
-    check(!app->dimmed() && app->selectedRange() == bear::HistoryRange::ThreeMonths,
-          "one range tap wakes and selects from dim standby");
+    if (bear::kDailyChartOnly) {
+        app->activity(nowMs);
+        check(!app->dimmed() && app->selectedRange() == bear::HistoryRange::Day,
+              "daily chart resumes from standby");
+    } else {
+        tap(268, 403);
+        check(!app->dimmed() && app->selectedRange() == bear::HistoryRange::ThreeMonths,
+              "one range tap wakes and selects from dim standby");
+    }
     lv_indev_delete(input);
     check(bear::displayTime(1796212800, "Europe/Zurich", "%H:%M", true) == "13:00 CET" &&
           bear::displayTime(1785585600, "Europe/Zurich", "%H:%M", true) == "14:00 CEST",
           "Zurich display time follows daylight saving");
+    const auto activeRange = app->selectedRange();
     app->right(nowMs);
     check(app->selectedAsset() == app->order()[1] &&
-          app->selectedRange() == bear::HistoryRange::ThreeMonths, "Right preserves range");
+          app->selectedRange() == activeRange, "Right preserves range");
     app->left(nowMs);
     app->touch(bear::ui::Action::SwipeUp, 0, nowMs);
     check(app->ticker() && app->top() == 1, "ticker scrolls one row");

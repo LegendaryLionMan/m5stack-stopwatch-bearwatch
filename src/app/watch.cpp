@@ -145,6 +145,7 @@ void Watch::configure(const Config& config) {
 }
 
 bool Watch::startupHistoryPending(AssetId id, HistoryRange range) const {
+    if (kDailyChartOnly && range != HistoryRange::Day) return false;
     const auto& instrument = market_.instrument(id);
     if (instrument.sourceLabel.empty() ||
         (instrument.feed == FeedType::EndOfDay && range == HistoryRange::Day)) return false;
@@ -160,7 +161,7 @@ bool Watch::startupNeedsData() const {
         if (!state.quote && !state.lastRequestFailed) return true;
     }
     if (startupHistoryPending(selectedAsset(), selectedRange())) return true;
-    if (ticker_ && config_.sparklines) {
+    if (!kDailyChartOnly && ticker_ && config_.sparklines) {
         const int end = std::min(static_cast<int>(order_.size()), top_ + kTickerRows);
         for (int row = top_; row < end; ++row) {
             if (startupHistoryPending(order_[row], HistoryRange::Week)) return true;
@@ -197,7 +198,7 @@ void Watch::fillDemo(Timestamp now) {
         });
         if (known == catalog.end()) continue;
         const auto original = static_cast<AssetId>(known - catalog.begin());
-        for (unsigned range = 0; range < 4; ++range) {
+        for (unsigned range = 0; range < (kDailyChartOnly ? 1U : 4U); ++range) {
             const auto period = static_cast<HistoryRange>(range);
             market_.setHistory(id, period, fixtures::history(original, period, now), now);
         }
@@ -261,11 +262,12 @@ void Watch::touch(ui::Action action, int32_t value, uint32_t now) {
                               std::max(0, static_cast<int>(order_.size()) - 3));
             dirty_ = true;
         }
-    } else if (action == ui::Action::SelectRange && value >= 0 && value < 4) {
+    } else if (!kDailyChartOnly && action == ui::Action::SelectRange && value >= 0 && value < 4) {
         range_ = value;
         moved();
     } else if (action == ui::Action::ToggleChart) {
         config_.chartStyle = candleChart() ? "line" : "candles";
+        replay_.reset();
         dirty_ = true;
     } else if (action == ui::Action::ChartCursor) {
         cursor_ = value;
@@ -322,12 +324,12 @@ bool Watch::paint() {
                         config_.palette == "custom" ? config_.upColor : kGainColor;
     frame.palette.down = config_.palette == "alternate" ? kAlternateLossColor :
                           config_.palette == "custom" ? config_.downColor : kLossColor;
-    frame.selectedRange = range_;
+    frame.selectedRange = static_cast<int>(selectedRange());
     frame.candles = candleChart();
     frame.timeZone = config_.timeZone.c_str();
     frame.dimmed = dimmed_;
     frame.tickerShowsVenue = config_.venue;
-    frame.tickerShowsSparklines = config_.sparklines;
+    frame.tickerShowsSparklines = config_.sparklines && !kDailyChartOnly;
     const auto timeAt = [&](Timestamp stamp, const char* format) {
         return displayTime(stamp, config_.timeZone, format, true);
     };
@@ -366,12 +368,13 @@ bool Watch::paint() {
     frame.cursor = cursor_;
     const auto& history = market_.historyState(assetId, selectedRange());
     frame.emptyText = noFeed ? "Set up a market feed" :
-        asset.feed == FeedType::EndOfDay && range_ == 0 ? "Daily source: try 1W, 3M or 1Y" :
+        asset.feed == FeedType::EndOfDay && selectedRange() == HistoryRange::Day ?
+            (kDailyChartOnly ? "Intraday chart unavailable" : "Daily source: try 1W, 3M or 1Y") :
         !demo_ && !online_ && state.lastRequestFailed ? "Chart unavailable offline" :
         !demo_ && !history.lastRequestFailed ? "Waiting for chart data" : "No history for this range";
     frame.selectedAsset = static_cast<int>(selected_) - top_;
     if (frame.selectedAsset < 0 || frame.selectedAsset > 2) frame.selectedAsset = -1;
-    frame.hasPriorClose = range_ == 0 && quote && quote->hasPreviousClose;
+    frame.hasPriorClose = selectedRange() == HistoryRange::Day && quote && quote->hasPreviousClose;
     frame.priorClose = frame.hasPriorClose ? quote->previousClose : 0;
     std::array<std::string, 3> tickerPrices, tickerChanges;
     std::vector<ui::Point> uncachedChart;
@@ -419,7 +422,7 @@ bool Watch::paint() {
         cursorPrice = priceLabel(replay_->fromPrice) + " / " + priceLabel(replay_->toPrice);
     } else if (cursor_ >= 0 && static_cast<size_t>(cursor_) < points.size()) {
         const auto& point = points[static_cast<size_t>(cursor_)];
-        cursorTime = timeAt(point.timestamp, range_ != 0 ? "%d %b %H:%M" : "%H:%M");
+        cursorTime = timeAt(point.timestamp, selectedRange() == HistoryRange::Day ? "%H:%M" : "%d %b %H:%M");
         cursorPrice = priceLabel(point.price);
     }
     frame.span = span.c_str();
@@ -446,7 +449,7 @@ bool Watch::paint() {
             row.change = tickerChanges[i].c_str();
             row.changeDirection = direction(itemQuote);
             row.status = !demo_ && item.sourceLabel.empty() ? "No feed" : statusLabel(market_.quoteState(id, utc_), online_, itemQuote != nullptr, item.feed);
-            if (config_.sparklines) {
+            if (frame.tickerShowsSparklines) {
                 sparks[i].clear();
                 const auto& history = market_.history(id, HistoryRange::Week);
                 const auto step = std::max<size_t>(1, history.size() / 64);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run the selected 1D chart and quote-only Ticker in the daily-only build. The longer ranges, range controls, and sparklines remain behind a build switch.
+
 - A larger transparent startup mark stays visible while the watch loads its first chart, quotes, and visible Ticker sparklines.
 
 - Doubling the plot height makes room for local time ticks, high and low prices, and an on-watch line/candlestick toggle. Range taps wake and select, and requested history takes priority.

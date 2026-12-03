@@ -18,6 +18,8 @@ constexpr size_t kMaxEvents = 16;
 constexpr char kSerialPrefix[] = "@JSON ";
 #ifdef BEAR_WATCH_QA
 constexpr char kNamespace[] = "bearwatchqa";
+#elif defined(BEAR_WATCH_LIVE_QA)
+constexpr char kNamespace[] = "bearwatchlqa";
 #else
 constexpr char kNamespace[] = "bearwatch";
 #endif
@@ -140,6 +142,16 @@ void respond(const char* command, JsonObjectConst body, JsonObject output) {
         if (deviceStatus.feed) status["feed"] = deviceStatus.feed;
         status["quoteCount"] = deviceStatus.quoteCount;
         if (deviceStatus.latestQuoteUtc > 0) status["latestQuoteUtc"] = deviceStatus.latestQuoteUtc;
+        const auto& startup = deviceStatus.startup;
+        if (startup.elapsedMs) {
+            auto opening = status["startup"].to<JsonObject>();
+            opening["elapsedMs"] = startup.elapsedMs;
+            opening["view"] = startup.ticker ? "ticker" : "chart";
+            opening["chartLoaded"] = startup.chartLoaded;
+            opening["quoteCount"] = startup.quoteCount;
+            opening["visibleSparklines"] = startup.visibleSparklines;
+            opening["pending"] = startup.pending;
+        }
     } else if (strcmp(command, "get_logs") == 0) {
         writeLogs(output["logs"].to<JsonArray>());
     } else if (strcmp(command, "device_test") == 0) {

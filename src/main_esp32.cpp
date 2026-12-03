@@ -2,6 +2,10 @@
 #include <M5Unified.h>
 #include <WiFi.h>
 #include <lvgl.h>
+#ifdef BEAR_WATCH_LIVE_QA
+#include <esp_heap_caps.h>
+#include <mbedtls/base64.h>
+#endif
 #include <ctime>
 #include <algorithm>
 #include <cstring>
@@ -17,8 +21,10 @@ namespace {
 using namespace bear;
 namespace device = bear::device;
 
-#ifdef BEAR_WATCH_QA
+#if defined(BEAR_WATCH_QA) || defined(BEAR_WATCH_LIVE_QA)
 uint32_t qaRestartAt = 0;
+#endif
+#ifdef BEAR_WATCH_QA
 Watch app(true);
 #else
 Watch app;
@@ -52,6 +58,8 @@ lv_obj_t* portalText = nullptr;
 lv_obj_t* diagnosticPattern = nullptr;
 uint32_t testUntil = 0;
 uint32_t telemetryDue = 0;
+uint32_t splashAt = 0;
+device::StartupDiagnostics startup;
 
 bool passed(uint32_t now, uint32_t deadline) {
     return !deadline || static_cast<int32_t>(now - deadline) >= 0;
@@ -235,6 +243,26 @@ device::DeviceTestResult testDevice(device::DeviceTest test) {
     return device::DeviceTestResult::Started;
 }
 
+void recordStartup() {
+    startup.elapsedMs = nowMs - splashAt;
+    startup.ticker = app.ticker();
+    startup.pending = app.startupNeedsData();
+    if (!app.order().empty()) {
+        startup.chartLoaded = !app.market().historyState(app.selectedAsset(), app.selectedRange()).candles.empty();
+    }
+    for (const auto id : app.order()) {
+        if (app.market().state(id).quote) ++startup.quoteCount;
+    }
+    if (!kDailyChartOnly && startup.ticker && config.sparklines) {
+        const auto end = std::min(static_cast<int>(app.order().size()), app.top() + Watch::kTickerRows);
+        for (int row = app.top(); row < end; ++row) {
+            if (!app.market().historyState(app.order()[row], HistoryRange::Week).candles.empty())
+                ++startup.visibleSparklines;
+        }
+    }
+    telemetryDue = nowMs;
+}
+
 void serviceDiagnostics() {
     if (testUntil && passed(nowMs, testUntil)) {
         lv_obj_set_hidden(diagnosticPattern, true);
@@ -245,6 +273,7 @@ void serviceDiagnostics() {
     device::DeviceDiagnostics diagnostic;
     diagnostic.batteryPercent = M5.Power.getBatteryLevel();
     diagnostic.imuAvailable = watch::hw::imu_available();
+    diagnostic.startup = startup;
 #ifndef BEAR_WATCH_QA
     auto source = device::Provider::None;
     for (const auto id : app.order()) {
@@ -351,7 +380,15 @@ void applyBatch(device::Result& result) {
     }
     wifiFailure = !linked || result.throttled;
     Timestamp utc = linked ? static_cast<Timestamp>(time(nullptr)) : 0;
-    if (wifiFailure) {
+    const bool retryStartupClock = app.starting() && result.connected && !result.validTime && failures == 0;
+    if (retryStartupClock) {
+        // Keep opening requests pending for one more clock sync attempt on a working Wi-Fi link.
+        ++failures;
+        waitUntil = nowMs + 1000;
+        firstClockFailure = nowMs;
+        schedule.reset();
+        wifiFailure = false;
+    } else if (wifiFailure) {
         const uint32_t delayMs = result.throttled ? 300000 :
                        std::min(300000UL, 15000UL << std::min(failures, 4U));
         ++failures;
@@ -426,6 +463,7 @@ void driveMarket(Timestamp utc) {
     }
 
     const auto considerHistory = [&](AssetId id, HistoryRange range) {
+        if (kDailyChartOnly && range != HistoryRange::Day) return;
         const auto& item = app.market().instrument(id);
         if (device::provider(item, config) == device::Provider::None ||
             (item.feed == FeedType::EndOfDay && range == HistoryRange::Day)) return;
@@ -448,7 +486,7 @@ void driveMarket(Timestamp utc) {
     const bool selectionSlot = selectionChanged && (!lastNetworkBurst || nowMs - lastNetworkBurst >= 2000);
     if (marketConfigured && app.starting()) {
         if (app.startupHistoryPending(selected, range)) considerHistory(selected, range);
-        if (app.ticker() && config.sparklines && !request.history) {
+        if (!kDailyChartOnly && app.ticker() && config.sparklines && !request.history) {
             const int end = std::min(static_cast<int>(app.order().size()), app.top() + Watch::kTickerRows);
             for (int row = app.top(); row < end && !request.history; ++row) {
                 const auto id = app.order()[row];
@@ -460,18 +498,20 @@ void driveMarket(Timestamp utc) {
         previousAsset = selected;
         previousRange = range;
         considerHistory(selected, range);
-        if (!request.history && (historySlot || due) && range != HistoryRange::Year)
-            considerHistory(app.selectedAsset(), HistoryRange::Year);
-        if (historySlot && !request.history)
-            for (const auto id : app.order()) {
-                considerHistory(id, HistoryRange::Year);
-                if (request.history) break;
-            }
-        if (!request.history && (historySlot || due) && config.sparklines)
-            for (const auto id : app.order()) {
-                considerHistory(id, HistoryRange::Week);
-                if (request.history) break;
-            }
+        if (!kDailyChartOnly) {
+            if (!request.history && (historySlot || due) && range != HistoryRange::Year)
+                considerHistory(app.selectedAsset(), HistoryRange::Year);
+            if (historySlot && !request.history)
+                for (const auto id : app.order()) {
+                    considerHistory(id, HistoryRange::Year);
+                    if (request.history) break;
+                }
+            if (!request.history && (historySlot || due) && config.sparklines)
+                for (const auto id : app.order()) {
+                    considerHistory(id, HistoryRange::Week);
+                    if (request.history) break;
+                }
+        }
     }
     if (!request.prices.empty() || request.history || (!utc && due)) {
         if (device::launchQuotes(std::move(request))) {
@@ -485,9 +525,60 @@ void driveMarket(Timestamp utc) {
 }
 #endif
 
-#ifdef BEAR_WATCH_QA
+#ifdef BEAR_WATCH_LIVE_QA
+constexpr size_t kCaptureChunk = 768;
+std::unique_ptr<uint8_t, decltype(&heap_caps_free)> frameCapture{nullptr, heap_caps_free};
+size_t frameCaptureSize = 0;
+
+bool captureCommand(const char* name, JsonObjectConst request, JsonObject response) {
+    if (strcmp(name, "release_capture") == 0) {
+        frameCaptureSize = 0;
+        frameCapture.reset();
+        response["qa"].to<JsonObject>();
+        return true;
+    }
+    if (strcmp(name, "capture") == 0) {
+        const int width = M5.Display.width();
+        const int height = M5.Display.height();
+        const auto bytes = static_cast<size_t>(width) * height * sizeof(uint16_t);
+        frameCaptureSize = 0;
+        frameCapture.reset();
+        frameCapture.reset(static_cast<uint8_t*>(heap_caps_malloc(bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT)));
+        app.paint();
+        if (!frameCapture || !watch::hw::capture_display_frame(frameCapture.get(), bytes)) {
+            frameCapture.reset();
+            return false;
+        }
+        frameCaptureSize = bytes;
+        auto out = response["qa"].to<JsonObject>();
+        out["width"] = width;
+        out["height"] = height;
+        out["bytes"] = bytes;
+        out["chunkBytes"] = kCaptureChunk;
+        return true;
+    }
+
+    const auto offset = request["offset"] | frameCaptureSize;
+    if (!frameCapture || offset >= frameCaptureSize) return false;
+    const auto bytes = std::min(kCaptureChunk, frameCaptureSize - offset);
+    unsigned char encoded[kCaptureChunk / 3 * 4 + 1];
+    size_t used = 0;
+    if (mbedtls_base64_encode(encoded, sizeof(encoded), &used, frameCapture.get() + offset, bytes) != 0)
+        return false;
+    auto out = response["qa"].to<JsonObject>();
+    out["offset"] = offset;
+    out["data"] = std::string(reinterpret_cast<const char*>(encoded), used);
+    return true;
+}
+#endif
+
+#if defined(BEAR_WATCH_QA) || defined(BEAR_WATCH_LIVE_QA)
 bool qaCommand(JsonObjectConst request, JsonObject response) {
     const char* step = request["step"] | "status";
+#ifdef BEAR_WATCH_LIVE_QA
+    if (strcmp(step, "capture") == 0 || strcmp(step, "capture_chunk") == 0 || strcmp(step, "release_capture") == 0)
+        return captureCommand(step, request, response);
+#endif
     if (strcmp(step, "left") == 0) app.left(nowMs);
     else if (strcmp(step, "right") == 0) app.right(nowMs);
     else if (strcmp(step, "raise") == 0) active();
@@ -520,13 +611,16 @@ bool qaCommand(JsonObjectConst request, JsonObject response) {
     const auto stats = watch::bench::snapshot();
     auto out = response["qa"].to<JsonObject>();
     out["symbol"] = selected.selected.symbol;
+    out["venue"] = selected.selected.venue;
     out["screen"] = app.ticker() ? "ticker" : "chart";
     out["dimmed"] = app.dimmed();
     out["starting"] = app.starting();
     out["imu"] = watch::hw::imu_available();
     out["hotspot"] = device::hotspotActive();
     out["alarm"] = app.ringing();
-    out["range"] = rangeName(selected.range);
+    out["range"] = rangeName(static_cast<int>(app.selectedRange()));
+    out["savedRange"] = rangeName(selected.range);
+    out["dailyChartOnly"] = kDailyChartOnly;
     out["palette"] = config.palette;
     out["panelWidth"] = M5.Display.width();
     out["panelHeight"] = M5.Display.height();
@@ -567,14 +661,14 @@ void setup() {
     device::loadSettings(config);
     Resume restored;
     const bool haveResume = device::loadResume(restored);
-    nowMs = lastTick = millis();
+    nowMs = lastTick = splashAt = millis();
     app.start(nowMs, config, haveResume ? &restored : nullptr);
 #ifndef BEAR_WATCH_QA
     refreshFeedTypes();
 #endif
     WiFi.persistent(false);
     device::initQuotes();
-#ifdef BEAR_WATCH_QA
+#if defined(BEAR_WATCH_QA) || defined(BEAR_WATCH_LIVE_QA)
     device::beginSetup(&config, updateSettings, qaCommand, testDevice);
 #else
     device::beginSetup(&config, updateSettings, nullptr, testDevice);
@@ -593,10 +687,13 @@ void loop() {
     pollControls();
     serviceHotspot();
     serviceDiagnostics();
+    const bool wasStarting = app.starting();
+#if defined(BEAR_WATCH_QA) || defined(BEAR_WATCH_LIVE_QA)
+    if (qaRestartAt && passed(nowMs, qaRestartAt)) { Serial.flush(); ESP.restart(); }
+#endif
 #ifdef BEAR_WATCH_QA
     const auto utc = static_cast<Timestamp>(1796659200 + nowMs / 1000);
     device::serviceSetup(true, true);
-    if (qaRestartAt && passed(nowMs, qaRestartAt)) { Serial.flush(); ESP.restart(); }
     app.setConnection(!device::hotspotActive(), device::hotspotActive());
     app.tick(nowMs, utc);
 #else
@@ -608,6 +705,7 @@ void loop() {
     app.setConnection(linked, hotspot, marketConfigured);
     app.tick(nowMs, utc, marketConfigured && !wifiFailure && !wantHotspot && !hotspot);
 #endif
+    if (wasStarting && !app.starting()) recordStartup();
     if (app.dimmed() != lastDim) {
         lastDim = app.dimmed();
         if (lastDim) {

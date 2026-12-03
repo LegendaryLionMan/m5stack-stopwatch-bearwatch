@@ -19,6 +19,7 @@ const fixture = {
   version: 1,
   watchlist: [{symbol: "AAPL", venue: "XNGS"}, {symbol: "IBM", venue: "XNYS"}],
   defaultRange: "1D",
+  dailyChartOnly: false,
   palette: "classic",
   upColor: "#64E9FF",
   downColor: "#FF7B90",
@@ -210,6 +211,9 @@ async function verifyAP(page, source) {
     await page.wait("byId('bear-mark').complete && byId('bear-mark').naturalWidth > 0");
     await verifyGuide(page);
     assert.equal(await page.evaluate("byId('bear-mark').src.startsWith('data:image/png;')"), true);
+    assert.equal(await page.evaluate("document.body.classList.contains('daily-chart-only') && getComputedStyle(byId('preview-ranges')).display === 'none'"), true);
+    await page.evaluate("readConfig({...JSON.parse(" + JSON.stringify(JSON.stringify(fixture)) + "), dailyChartOnly:true})");
+    assert.equal(await page.evaluate("!('defaultRange' in writeConfig()) && !('sparklines' in writeConfig().fields)"), true);
     assert.deepEqual(await page.evaluate("[byId('palette').selectedOptions[0].text, ...chosenColors()]"),
       ["Split Signal", "#64e9ff", "#ff7b90"]);
     assert.deepEqual(await page.evaluate("['--up', '--down'].map(name => document.documentElement.style.getPropertyValue(name))"),

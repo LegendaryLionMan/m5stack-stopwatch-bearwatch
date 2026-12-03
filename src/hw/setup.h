@@ -14,12 +14,21 @@ using QaHandler = bool (*)(JsonObjectConst, JsonObject);
 enum class DeviceTest { Display, Haptic, Speaker };
 enum class DeviceTestResult { Started, Busy, Unavailable };
 using DeviceTestHandler = DeviceTestResult (*)(DeviceTest);
+struct StartupDiagnostics {
+    uint32_t elapsedMs = 0;
+    bool ticker = false;
+    bool chartLoaded = false;
+    unsigned quoteCount = 0;
+    unsigned visibleSparklines = 0;
+    bool pending = false;
+};
 struct DeviceDiagnostics {
     int batteryPercent = -1;
     bool imuAvailable = false;
     const char* feed = nullptr;
     unsigned quoteCount = 0;
     int64_t latestQuoteUtc = 0;
+    StartupDiagnostics startup;
 };
 enum class DeviceEvent {
     Boot, HotspotStarted, HotspotStopped, HotspotFailed, MarketOnline, MarketOffline,

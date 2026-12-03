@@ -1,4 +1,5 @@
 #include "app/settings.h"
+#include "app/chart_mode.h"
 #include "app/display_time.h"
 
 #include <algorithm>
@@ -195,6 +196,7 @@ void encodeSettings(JsonObject target, const Config& config, bool includeSecrets
         row["venue"] = item.venue;
     }
     target["defaultRange"] = rangeName(config.defaultRange);
+    if (!includeSecrets) target["dailyChartOnly"] = kDailyChartOnly;
     target["chartStyle"] = config.chartStyle;
     target["timeZone"] = config.timeZone;
     target["autoTimeZone"] = config.autoTimeZone;

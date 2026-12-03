@@ -1,9 +1,13 @@
 """Run hardware serial QA and record timing summaries from the fixture build."""
 
 import argparse
+import base64
 import json
 import statistics
+import struct
 import time
+import zlib
+from pathlib import Path
 
 import serial
 
@@ -19,7 +23,7 @@ class Watch:
         packet = {"id": ident, "cmd": command, **extra}
         frame = ("@JSON " + json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii")
         retry = command in ("get_status", "get_config") or (
-            command == "qa" and extra.get("step") in ("status", "range", "cursor", "bench_reset", "raise", "ack")
+            command == "qa" and extra.get("step") in ("status", "range", "cursor", "bench_reset", "raise", "ack", "capture_chunk")
         )
         for attempt in range(2 if retry else 1):
             if attempt:
@@ -75,9 +79,10 @@ def run_suite(watch, rounds):
         watch.step("raise")
         if watch.step("status")["screen"] != "chart":
             watch.step("left")
-        before = watch.step("range", value=1)
+        daily_only = boot.get("dailyChartOnly", False)
+        before = watch.step("range", value=0 if daily_only else 1)
         advanced = watch.step("right")
-        expect(advanced["symbol"] != before["symbol"] and advanced["range"] == "1W",
+        expect(advanced["symbol"] != before["symbol"] and advanced["range"] == ("1D" if daily_only else "1W"),
                "logical Right preserves range and advances")
         expect(watch.step("left")["screen"] == "ticker", "logical Left toggles Ticker")
         watch.step("swipe")
@@ -92,7 +97,7 @@ def run_suite(watch, rounds):
         expect("password" not in alternate["wifi"] and "twelveData" not in alternate["credentials"],
                "settings response masks credentials")
 
-        expected = watch.step("range", value=2)
+        expected = watch.step("range", value=0 if daily_only else 2)
         time.sleep(1.5)
         watch.step("reboot")
         time.sleep(2.5)
@@ -108,7 +113,7 @@ def run_suite(watch, rounds):
                 time.sleep(.4)
         restored = wait_for_opening_view(watch)
         expect(restored["palette"] == "alternate", "palette persists through an ESP32 restart")
-        expect(restored["symbol"] == expected["symbol"] and restored["range"] == "3M",
+        expect(restored["symbol"] == expected["symbol"] and restored["range"] == expected["range"],
                "symbol and range persist through an ESP32 restart")
 
         watch.step("hotspot_on")
@@ -123,13 +128,14 @@ def run_suite(watch, rounds):
         for _ in range(rounds):
             for cache in (False, True):
                 watch.step("raise")
-                watch.step("range", value=3)
+                watch.step("range", value=0 if daily_only else 3)
                 watch.step("cursor", value=0)
                 time.sleep(.06)
                 watch.step("bench_reset", cache=cache)
                 for index in range(1, 31):
                     state = watch.step("cursor", value=index * 2)
-                    if state["screen"] != "chart" or state["hotspot"] or state["alarm"] or state["range"] != "1Y":
+                    chart_range = "1D" if daily_only else "1Y"
+                    if state["screen"] != "chart" or state["hotspot"] or state["alarm"] or state["range"] != chart_range:
                         raise AssertionError("The chart benchmark was interrupted. Leave the watch idle and retry.")
                     time.sleep(.025)
                 time.sleep(.12)
@@ -154,17 +160,58 @@ def run_suite(watch, rounds):
         watch.command("set_config", config=settings)
 
 
+def capture_screenshot(watch, destination):
+    metadata = watch.step("capture")
+    width, height, size, chunk = (metadata[key] for key in ("width", "height", "bytes", "chunkBytes"))
+    pixels = bytearray()
+    try:
+        if width <= 0 or height <= 0 or size != 2 * width * height or chunk <= 0:
+            raise RuntimeError("Invalid display frame dimensions")
+        for offset in range(0, size, chunk):
+            response = watch.step("capture_chunk", offset=offset)
+            block = base64.b64decode(response["data"], validate=True)
+            if response["offset"] != offset or len(block) != min(chunk, size - offset):
+                raise RuntimeError("Incomplete display frame")
+            pixels.extend(block)
+    finally:
+        watch.step("release_capture")
+
+    # PNG RGB scanlines from the exact little-endian RGB565 bytes sent to the display.
+    rows = bytearray()
+    for y in range(height):
+        rows.append(0)
+        start = 2 * y * width
+        for (pixel,) in struct.iter_unpack("<H", pixels[start:start + 2 * width]):
+            red = (pixel >> 11) & 31
+            green = (pixel >> 5) & 63
+            blue = pixel & 31
+            rows.extend(((red << 3) | (red >> 2), (green << 2) | (green >> 4), (blue << 3) | (blue >> 2)))
+
+    def png_chunk(kind, data):
+        content = kind + data
+        return struct.pack(">I", len(data)) + content + struct.pack(">I", zlib.crc32(content))
+
+    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    destination.write_bytes(b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", header) +
+                            png_chunk(b"IDAT", zlib.compress(rows)) + png_chunk(b"IEND", b""))
+    print(f"Saved {width} × {height} display capture to {destination}", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", required=True)
     parser.add_argument("--rounds", type=int, default=3)
-    parser.add_argument("--production-smoke", action="store_true")
+    operations = parser.add_mutually_exclusive_group()
+    operations.add_argument("--production-smoke", action="store_true")
+    operations.add_argument("--screenshot", type=Path, help="Save a PNG from live QA firmware")
     options = parser.parse_args()
     with serial.Serial(options.port, 115200, timeout=.25) as connection:
         time.sleep(.8)
         connection.reset_input_buffer()
         watch = Watch(connection)
-        if options.production_smoke:
+        if options.screenshot:
+            capture_screenshot(watch, options.screenshot)
+        elif options.production_smoke:
             status = watch.command("get_status")["status"]
             expect(status["version"] == 1 and status["mode"] == "watch", "production image boots and responds over USB")
             config = watch.command("get_config")["config"]

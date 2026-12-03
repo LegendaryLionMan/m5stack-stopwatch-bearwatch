@@ -1,6 +1,7 @@
 #include "ui/bear_watch_ui.hpp"
 #include "ui/bear_mark.h"
 #include "app/display_time.h"
+#include "app/chart_mode.h"
 
 #include <lvgl.h>
 
@@ -18,7 +19,7 @@ namespace {
 
 constexpr int kSize = 468;
 constexpr int kChartWidth = 356;
-constexpr int kChartHeight = 214;
+constexpr int kChartHeight = kDailyChartOnly ? 240 : 214;
 constexpr int kChartX = 56;
 constexpr int kChartY = 146;
 constexpr int kRangeX = 98;
@@ -132,6 +133,7 @@ struct Views {
     lv_obj_t *chartSymbol = nullptr;
     lv_obj_t *chartName = nullptr;
     lv_obj_t *chartType = nullptr;
+    lv_obj_t *dailyRange = nullptr;
     lv_obj_t *high = nullptr;
     lv_obj_t *low = nullptr;
     lv_obj_t *highDot = nullptr;
@@ -726,12 +728,17 @@ void buildChart(lv_obj_t *root) {
     solid(g.lowDot, kInk, 3);
     g.high = label(g.plot, 0, 0, 110, kMicroFont, kInk, LV_TEXT_ALIGN_CENTER);
     g.low = label(g.plot, 0, 0, 110, kMicroFont, kInk, LV_TEXT_ALIGN_CENTER);
-    for (auto*& tick : g.tickLabels) tick = label(g.chart, 0, 363, 60, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
+    for (auto*& tick : g.tickLabels) tick = label(g.chart, 0, kChartY + kChartHeight + 3, 60, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
     g.cursor = label(g.plot, 8, 3, kChartWidth - 16, kMicroFont, kAccent, LV_TEXT_ALIGN_CENTER);
     g.replayPrices = label(g.plot, 8, 19, kChartWidth - 16, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
     g.chartFooter = label(g.chart, 104, 424, 260, kMicroFont, kSecondary, LV_TEXT_ALIGN_CENTER);
     g.chartStatus = label(g.chart, 104, 438, 260, kMicroFont, kQuiet, LV_TEXT_ALIGN_CENTER);
 
+    if (kDailyChartOnly) {
+        g.dailyRange = label(g.chart, 312, 51, 54, kMicroFont, kQuiet, LV_TEXT_ALIGN_RIGHT);
+        setText(g.dailyRange, kRanges.front());
+        return;
+    }
     static std::array<int32_t, 4> ids = {0, 1, 2, 3};
     for (std::size_t i = 0; i < kRanges.size(); ++i) {
         g.chip[i] = box(g.chart, kRangeX + kRangeStep * static_cast<int>(i), kRangeY, kRangeWidth, kRangeHeight);
@@ -812,6 +819,10 @@ void renderChart(const Frame &frame) {
     setInk(g.chartFooter, dimColor(frame.replay ? kAccent : kSecondary, frame.dimmed));
     setText(g.chartStatus, frame.status);
     setInk(g.chartStatus, dimColor(statusColor(frame.status), frame.dimmed));
+    if (kDailyChartOnly) {
+        setInk(g.dailyRange, dimColor(kQuiet, frame.dimmed));
+        return;
+    }
     for (std::size_t i = 0; i < kRanges.size(); ++i) {
         const bool selected = frame.selectedRange == static_cast<int>(i);
         setBackground(g.chip[i], dimColor(selected ? kAccent : kPanel, frame.dimmed));
