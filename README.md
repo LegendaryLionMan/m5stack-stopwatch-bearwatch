@@ -53,4 +53,4 @@ Open [Quick Reference and Setup](companion/quick-reference.html) in Chrome or Ed
 
 The UI and market model are shared by the SDL and ESP32 entry points. `src/hw` holds the hardware adapters. The setup page is embedded from its canonical HTML during the device build. Casio StopWatch platform code was reused under its MIT license.
 
-See [Testing](docs/TESTING.md) for build, hardware, and live-feed evidence and [Release](docs/RELEASE.md) for the 1.0.0 publication runbook.
+The project is in Testing. The lifecycle documents cover [requirements](00.%20Requirements/REQUIREMENTS.md), [planning](01.%20Planning/PLAN.md), [implementation](02.%20Implementation/MODULES.md), [verification](03.%20Testing/TESTING.md), [development](04.%20Documentation/DEVELOPMENT.md), and the [release gate](05.%20Go-Live/RELEASE.md). The [device evidence](docs/TESTING.md) and [1.0.0 publication runbook](docs/RELEASE.md) detail the delivery checks.

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Recover from rejected setup Wi-Fi sessions by clearing device diagnostics and offering reconnection with the current setup code.
+- Validate the full JSON request on setup Wi-Fi and USB before dispatching it.
+
 - Run the selected 1D chart and quote-only Ticker in the daily-only build. The longer ranges, range controls, and sparklines remain behind a build switch.
 
 - A larger transparent startup mark stays visible while the watch loads its first chart, quotes, and visible Ticker sparklines.

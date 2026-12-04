@@ -7,7 +7,9 @@ From a local checkout, [open the companion](../companion/quick-reference.html) i
 - **USB.** Connect a USB data cable, open the companion in desktop Chrome or Edge, and choose **Connect over USB**. Select the watch’s serial port. Close any serial monitor using that port.
 - **Setup Wi-Fi.** Wake the watch, release the button, and hold the right button for 1.5 seconds to display the hotspot name, Wi-Fi password, local address, and setup code. Join that network, stay connected if the phone or computer reports that the network has no Internet, and open the local address shown on the watch (usually [http://192.168.4.1](http://192.168.4.1)). Enter the setup code displayed on the watch.
 
-The companion loads the saved configuration after either connection. Enter a network name and password to let the watch connect to your Wi-Fi during normal use. If you change the network name, enter the new network’s password unless it is an open network. Enter the Twelve Data and EODHD keys for the corresponding feeds. A blank secret keeps its saved value for the current network or provider. Use its clear checkbox to remove it. The companion shows only whether each secret is saved.
+The companion loads the saved configuration after either connection. If setup Wi-Fi rejects the current session, the companion returns to offline preview and disables saving. Enter the code currently shown on the watch to reconnect and load its settings again.
+
+Enter a network name and password to let the watch connect to your Wi-Fi during normal use. If you change the network name, enter the new network's password unless it is an open network. Enter the Twelve Data and EODHD keys for the corresponding feeds. A blank secret keeps its saved value for the current network or provider. Use its clear checkbox to remove it. The companion shows only whether each secret is saved.
 
 Select **Save to watch**, wait for confirmation, and hold the right button again if setup Wi-Fi is open.
 

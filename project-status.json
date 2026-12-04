@@ -1,0 +1,44 @@
+{
+  "name": "Bear Watch",
+  "kind": "project",
+  "stage": "03",
+  "focus": "Verify browser-to-watch setup and key rotation, wrist raise, battery endurance, and configured market feeds on the C152.",
+  "template_revision": "10b3d2389829b0e2681ac37a5b864d1e43fa57af",
+  "quick_reference": "companion/quick-reference.html",
+  "verification": [
+    {
+      "name": "Native tests and visual QA",
+      "scope": "host",
+      "command": [
+        "powershell",
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "tools/qa_native.ps1"
+      ]
+    },
+    {
+      "name": "Companion browser",
+      "scope": "host",
+      "command": [
+        "node",
+        "tests/companion/browser.mjs"
+      ]
+    },
+    {
+      "name": "ESP32 production, QA, and live QA builds",
+      "scope": "build",
+      "command": [
+        "pio",
+        "run",
+        "-e",
+        "m5stack-stopwatch",
+        "-e",
+        "m5stack-stopwatch-qa",
+        "-e",
+        "m5stack-stopwatch-live-qa"
+      ]
+    }
+  ]
+}

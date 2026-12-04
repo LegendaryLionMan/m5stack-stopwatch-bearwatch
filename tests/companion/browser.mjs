@@ -146,7 +146,8 @@ async function verifyGuide(page) {
 }
 
 async function verifyAP(page, source) {
-  const setupCode = randomBytes(4).toString("hex");
+  let setupCode = randomBytes(4).toString("hex");
+  let denialStatus = 401;
   const calls = [];
   const tests = [];
   const logs = [...initialEvents];
@@ -169,7 +170,8 @@ async function verifyAP(page, source) {
     calls.push([request.method, request.url, authorized]);
     response.setHeader("Content-Type", "application/json");
     if (!authorized) {
-      response.writeHead(401).end(JSON.stringify({ok: false, error: "invalid_setup_key"}));
+      const error = denialStatus === 401 ? "invalid_setup_key" : "ap_only";
+      response.writeHead(denialStatus).end(JSON.stringify({ok: false, error}));
       return;
     }
     if (pathname === "/api/status") {
@@ -295,6 +297,25 @@ async function verifyAP(page, source) {
       ["GET", "/api/logs", true], ["POST", "/api/test", true], ["GET", "/api/status", true],
       ["GET", "/api/logs", true]
     ]);
+
+    for (const [status, action] of [
+      [401, "byId('refresh-device').click()"],
+      [403, "byId('settings').requestSubmit()"],
+      [401, "document.querySelector('[data-test=display]').click()"],
+    ]) {
+      denialStatus = status;
+      setupCode = randomBytes(4).toString("hex");
+      await page.evaluate("byId('ssid').value = 'Unsaved draft'; " + action);
+      await page.wait("byId('message').textContent.includes('Check the setup code') && !byId('connect-ap').disabled");
+      assert.equal(await page.evaluate("byId('connection-state').textContent"), "Offline preview");
+      assert.equal(await page.evaluate("byId('device-status').hidden && byId('device-log').hidden"), true);
+      assert.equal(await page.evaluate("byId('save').disabled && byId('refresh-device').disabled && document.querySelector('[data-test=display]').disabled"), true);
+      assert.equal(await page.evaluate("byId('token').value"), "");
+      assert.equal(await page.evaluate("byId('ssid').value"), "Unsaved draft");
+      await page.evaluate("byId('token').value = " + JSON.stringify(setupCode) + "; byId('ap-form').requestSubmit()");
+      await page.wait("byId('device-message').textContent === 'Status and logs refreshed.' && !byId('save').disabled");
+      assert.equal(await page.evaluate("byId('connection-state').textContent"), "Connected over setup Wi-Fi");
+    }
 
     await page.command("Emulation.clearDeviceMetricsOverride");
     await page.command("Emulation.setEmulatedMedia", {media: "print"});

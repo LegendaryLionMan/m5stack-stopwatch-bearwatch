@@ -6,3 +6,7 @@
 - Treat the companion HTML as the source for both the desktop page and the embedded hotspot page. Keep both setup transports on the shared settings parser. Mask credentials on reads and keep keys out of Git and diagnostics.
 - Run offline tests and inspect regenerated screenshots at 1:1 before changing references. Run the QA and production ESP32 builds. Record device measurements and any outstanding acceptance checks in `docs/TESTING.md`.
 - Update the README, companion card, and affected documentation with behavior and control changes. Keep publication and the 1.0.0 tag on hold until the owner approves them.
+
+## Project workflow
+
+Start with `python tools/project.py status` and the [stopwatch-project skill](.agents/skills/stopwatch-project/SKILL.md). Use the [requirements](00.%20Requirements/REQUIREMENTS.md) and [test matrix](03.%20Testing/TESTING.md) for decisions and evidence. Keep [BUG_REPORT.md](03.%20Testing/BUG_REPORT.md) current during debug sessions.

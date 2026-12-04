@@ -1058,7 +1058,19 @@ class APLink {
     } finally {
       clearTimeout(timeout);
     }
-    if (response.status === 401 || response.status === 403) throw new Error("Check the setup code shown on the watch.");
+    if (response.status === 401 || response.status === 403) {
+      const message = "Check the setup code shown on the watch and reconnect to setup Wi-Fi.";
+      if (activeLink === this) {
+        activeLink = null;
+        clearDiagnostics();
+        for (const {id} of secrets) byId(id + "-state").textContent = "Saved state unknown";
+        byId("save").textContent = "Save to watch";
+        byId("token").value = "";
+        showMessage(message, true);
+        byId("token").focus();
+      }
+      throw new Error(message);
+    }
     const reply = await response.json().catch(() => null);
     if (!reply) throw new Error("The watch returned an unreadable response.");
     return requireOk(reply);
@@ -1156,7 +1168,9 @@ byId("settings").addEventListener("submit", async event => {
       readConfig(config);
       showMessage("Saved settings to the watch.");
     } catch {
-      showMessage("The watch confirmed the save. Reconnect to refresh the displayed settings.");
+      if (activeLink === link) {
+        showMessage("The watch confirmed the save. Reconnect to refresh the displayed settings.");
+      }
     }
   } catch (error) {
     byId("save").textContent = "Save to watch";

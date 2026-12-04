@@ -1,4 +1,5 @@
 #include "hw/setup.h"
+#include "hw/setup_json.h"
 #include "bear_companion_html.h"
 
 #include <Arduino.h>
@@ -189,7 +190,7 @@ void api(const char* command, bool write = false) {
             server.send(413, "application/json", R"({"ok":false,"error":"request_too_large"})");
             return;
         }
-        if (deserializeJson(input, body, DeserializationOption::NestingLimit(8))) {
+        if (!readSetupRequest(input, {body.c_str(), body.length()})) {
             server.send(400, "application/json", R"({"ok":false,"error":"invalid_json"})");
             return;
         }
@@ -205,8 +206,7 @@ void api(const char* command, bool write = false) {
 void processLine() {
     if (line.compare(0, sizeof(kSerialPrefix) - 1, kSerialPrefix) != 0) return;
     JsonDocument input, output;
-    if (deserializeJson(input, line.c_str() + sizeof(kSerialPrefix) - 1,
-                        DeserializationOption::NestingLimit(8))) return;
+    if (!readSetupRequest(input, std::string_view(line).substr(sizeof(kSerialPrefix) - 1))) return;
     auto result = output.to<JsonObject>();
     if (input["id"].is<int>()) result["id"] = input["id"].as<int>();
     respond(input["cmd"] | "", input.as<JsonObjectConst>(), result);

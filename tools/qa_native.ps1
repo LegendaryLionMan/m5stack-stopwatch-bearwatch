@@ -1,5 +1,24 @@
 param([switch]$UpdateReferences, [switch]$SkipBuild)
 $ErrorActionPreference = "Stop"
+
+function Get-Sha256 {
+    param([string]$Path)
+
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $sha256 = [System.Security.Cryptography.SHA256]::Create()
+        try {
+            return [System.BitConverter]::ToString($sha256.ComputeHash($stream))
+        }
+        finally {
+            $sha256.Dispose()
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+}
+
 $root = Split-Path -Parent $PSScriptRoot
 $env:Path = "C:\msys64\ucrt64\bin;" + $env:Path
 Push-Location $root
@@ -7,7 +26,17 @@ Push-Location $root
 function Invoke-QAProcess([string]$Executable, [string[]]$Arguments, [string]$Name) {
     $stdout = Join-Path $root ".qa/$Name.stdout.log"
     $stderr = Join-Path $root ".qa/$Name.stderr.log"
-    $process = Start-Process -FilePath $Executable -ArgumentList $Arguments -WorkingDirectory $root -WindowStyle Hidden -RedirectStandardOutput $stdout -RedirectStandardError $stderr -PassThru -Wait
+    $processOptions = @{
+        FilePath = $Executable
+        WorkingDirectory = $root
+        WindowStyle = "Hidden"
+        RedirectStandardOutput = $stdout
+        RedirectStandardError = $stderr
+        PassThru = $true
+        Wait = $true
+    }
+    if ($Arguments.Count -gt 0) { $processOptions.ArgumentList = $Arguments }
+    $process = Start-Process @processOptions
     Get-Content -LiteralPath $stdout
     Get-Content -LiteralPath $stderr
     if ($process.ExitCode -ne 0) { throw "$Name failed with exit code $($process.ExitCode)" }
@@ -26,6 +55,13 @@ try {
         "src/market/fixtures.cpp", "-o", ".qa/market_model_test.exe") "market-build"
     Invoke-QAProcess $marketExe @("--offline") "market-model"
 
+    $setupExe = Join-Path $root ".qa/setup_json_test.exe"
+    Invoke-QAProcess "C:/msys64/ucrt64/bin/g++.exe" @(
+        "-std=c++17", "-Wall", "-Wextra", "-Wpedantic", "-Werror", "-Isrc",
+        "-I.pio/libdeps/native/ArduinoJson/src", "tests/fixtures/setup_json_test.cpp",
+        "-o", ".qa/setup_json_test.exe") "setup-json-build"
+    Invoke-QAProcess $setupExe @() "setup-json"
+
     $exe = Join-Path $root ".pio/build/native/program.exe"
     $runA = Join-Path $root ".qa/first"
     $runB = Join-Path $root ".qa/second"
@@ -41,7 +77,7 @@ try {
     if ($shots.Count -ne 10) { throw "Expected ten screenshots, found $($shots.Count)" }
     foreach ($bmp in $shots) {
         $second = Join-Path $runB $bmp.Name
-        if ((Get-FileHash -LiteralPath $bmp.FullName).Hash -ne (Get-FileHash -LiteralPath $second).Hash) {
+        if ((Get-Sha256 -Path $bmp.FullName) -ne (Get-Sha256 -Path $second)) {
             throw "Screenshot is nondeterministic $($bmp.Name)"
         }
         $actual = Join-Path $runA ($bmp.BaseName + ".png")
@@ -50,7 +86,7 @@ try {
         try { $image.Save($actual, [System.Drawing.Imaging.ImageFormat]::Png) }
         finally { $image.Dispose() }
         if ($UpdateReferences) { Copy-Item -LiteralPath $actual -Destination $reference -Force }
-        if ((Get-FileHash -LiteralPath $actual).Hash -ne (Get-FileHash -LiteralPath $reference).Hash) {
+        if ((Get-Sha256 -Path $actual) -ne (Get-Sha256 -Path $reference)) {
             throw "Screenshot differs from reference $($bmp.Name)"
         }
     }
