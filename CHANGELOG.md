@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v1.0.1
 
 - Add Always on and Upright only standby display modes, plus optional shake-to-wake.
 - Fit the chart to the circular display with an edge-to-edge plot, Max and Min in the header, and the clock beside the quote time. Export circular PNG captures.

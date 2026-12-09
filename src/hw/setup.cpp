@@ -132,6 +132,7 @@ void respond(const char* command, JsonObjectConst body, JsonObject output) {
     } else if (strcmp(command, "get_status") == 0) {
         auto status = output["status"].to<JsonObject>();
         status["version"] = 1;
+        status["firmware"] = kBearFirmwareVersion;
         status["mode"] = active ? "setup" : "watch";
         status["online"] = isOnline;
         status["configured"] = isConfigured;

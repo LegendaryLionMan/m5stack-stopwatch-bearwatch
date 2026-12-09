@@ -6,39 +6,63 @@
 
 **Market moves at a glance · M5Stack StopWatch**
 
-<img src="tests/golden/02-chart.png" alt="Chart" width="220"> <img src="tests/golden/04-ticker.png" alt="Ticker" width="220"> <img src="tests/golden/07-alert-replay.png" alt="Alert Replay" width="220">
-
-[Quick Reference and Setup](companion/quick-reference.html) · [Data sources](docs/DATA.md) · [Hardware](docs/HARDWARE.md) · [Verification](docs/TESTING.md) · [Logo concepts](assets/logo-concepts/README.md)
+[Latest release](https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/releases/latest) · [Quick Reference and Setup](companion/quick-reference.html) · [Data sources](docs/DATA.md) · [Hardware](docs/HARDWARE.md)
 
 </div>
 
-Bear Watch is a standalone ESP32 watch app with Chart, Ticker, and a wrist-raise glance. Alert Replay highlights the two price samples behind a movement alert. The simulator uses synthetic market data. Live mode uses the device’s own Wi-Fi and explicitly qualified provider routes.
+Bear Watch turns the M5Stack StopWatch into a Wi-Fi dashboard for stocks, the DAX index, and crypto. Its circular display uses fluorescent blue for gains and light red for losses, with a signed change in every palette.
+
+## Screen Elements Map
+
+<img src="tests/golden/02-chart.png" alt="Chart" width="220"> <img src="tests/golden/04-ticker.png" alt="Ticker" width="220"> <img src="tests/golden/07-alert-replay.png" alt="Alert Replay" width="220">
+
+The Chart header shows the symbol, price, signed change, and session high and low. The plot spans the width of the circle. Time ticks sit below it, with the local clock and last quote time at the bottom. Ticker shows three instruments with prices and signed changes. Alert Replay marks the two samples that triggered a movement alarm. The [setup guide](companion/quick-reference.html) maps the screen elements in detail.
+
+## Watch Modes at a Glance
+
+| Mode | What you see |
+| --- | --- |
+| Chart | A line or candlestick chart for one session. EODHD instruments show the latest completed session as one dated OHLC bar. |
+| Ticker | A scrollable quote list in your configured order. |
+| Alert Replay | The triggering chart with two price markers. Alerts require a fresh quote from an eligible live feed. |
+| Standby | Wake with a wrist raise or an optional shake. Choose Always on or Upright only for a dim display in standby. |
+
+## Everyday Controls
 
 | Input | Action |
 | --- | --- |
 | Left | Toggle Chart and Ticker |
-| Right on Chart | Next instrument, keeping the selected range |
+| Right on Chart | Next instrument |
 | Hold Right for 1.5 seconds | Open or close setup Wi-Fi |
+| Tap the chart-style icon | Switch between line and candlesticks |
 | Drag on Chart | Inspect a price and time |
 | Swipe up or down / tap in Ticker | Scroll one row / open its Chart |
 | Either button during an alarm | Silence and keep the replay visible |
 
-The startup logo stays up while the watch fetches the opening chart and configured ticker quotes. Chart shows one day with a full-width plot, session maximum and minimum, and the local clock beside the last quote time. Tap the chart-style icon to switch between line and candlesticks. Ticker shows quote-only rows. Longer ranges and ticker sparklines are available with the daily-only build switch disabled. Startup waits up to 32 seconds, then shows whatever data is available with its connection status.
+The startup logo stays visible while the watch fetches the opening chart and ticker quotes. Startup waits up to 32 seconds, then shows available data and the connection status.
 
-## Run the simulator
+## Quick Setup (No Coding Required)
+
+1. With Bear Watch installed, open the [Quick Reference and Setup](companion/quick-reference.html) HTML file locally in Chrome or Edge and connect by USB. For phone setup, hold Right and follow the instructions on the watch.
+2. Configure station Wi-Fi, watchlist order, colors, local time zone, and wake settings. You can paste a watchlist from Google Finance and confirm each exchange before saving.
+3. Enter your own authorized provider credentials. Alpaca IEX covers supported U.S. stocks, and EODHD supplies end-of-day coverage for DAX and supported Frankfurt listings. Crypto routes require a qualified data provider or a personal build with the opt-in Coinbase route. See [Data sources](docs/DATA.md).
+
+## Quick Start for Developers
+
+### Prerequisites
 
 Install [PlatformIO](https://platformio.org/) and MSYS2 UCRT64 SDL2 at `C:\msys64\ucrt64`. Use Windows PowerShell from this checkout.
+
+### Build, Test & Flash
 
 ```powershell
 $env:Path = "C:\msys64\ucrt64\bin;" + $env:Path
 pio run -e native
 .\.pio\build\native\program.exe
-powershell -NoProfile -ExecutionPolicy Bypass -File tools\qa_native.ps1
+python tools/project.py verify --native-only
 ```
 
-Use Left/Right arrow keys, numbers 1–4 for ranges, the mouse for taps and drags, R to simulate waking, A to preview an alarm, and O to mark the cache offline. P writes an ignored local screenshot.
-
-## Build for StopWatch
+The simulator uses synthetic market data. Use Left/Right arrows and the mouse for watch controls, R to simulate waking, A to preview an alarm, and O to mark the cache offline. P writes a local screenshot.
 
 ```powershell
 pio run -e m5stack-stopwatch
@@ -47,10 +71,29 @@ pio run -e m5stack-stopwatch -t upload --upload-port COM3
 
 The QA variant is `m5stack-stopwatch-qa`. Its synthetic feed and serial test commands are for device QA, and its settings are stored separately. Flash `m5stack-stopwatch` for regular use.
 
-Open [Quick Reference and Setup](companion/quick-reference.html) in Chrome or Edge for Web Serial setup, or hold Right and follow the watch’s setup Wi-Fi instructions. Venue mapping, account qualification and quota budgeting are documented in [Data sources](docs/DATA.md).
+## Project workflow
 
-## Project and release
+Run `python tools/project.py status` for the current Testing stage. Follow the [requirements](00.%20Requirements/REQUIREMENTS.md), [plan](01.%20Planning/PLAN.md), [module map](02.%20Implementation/MODULES.md), [test matrix](03.%20Testing/TESTING.md), [developer guide](04.%20Documentation/DEVELOPMENT.md), and [release gate](05.%20Go-Live/RELEASE.md).
 
-The UI and market model are shared by the SDL and ESP32 entry points. `src/hw` holds the hardware adapters. The setup page is embedded from its canonical HTML during the device build. Casio StopWatch platform code was reused under its MIT license.
+## Technical Deep Dive (Expandable)
 
-The project is in Testing. The lifecycle documents cover [requirements](00.%20Requirements/REQUIREMENTS.md), [planning](01.%20Planning/PLAN.md), [implementation](02.%20Implementation/MODULES.md), [verification](03.%20Testing/TESTING.md), [development](04.%20Documentation/DEVELOPMENT.md), and the [release gate](05.%20Go-Live/RELEASE.md). The [device evidence](docs/TESTING.md) and [1.0.0 publication runbook](docs/RELEASE.md) detail the delivery checks.
+<details>
+<summary>Firmware, feeds, and setup transports</summary>
+
+The SDL simulator and ESP32 firmware share the UI and market model. Hardware adapters live in `src/hw`. The build embeds the same HTML used by the desktop setup companion. Longer ranges and ticker sparklines remain available behind the daily-only build switch.
+
+</details>
+
+[Data sources](docs/DATA.md) · [Hardware notes](docs/HARDWARE.md) · [Logo concepts](assets/logo-concepts/README.md)
+
+## Verification & Unfinished On-Device Checks
+
+The [test results](docs/TESTING.md) record simulator, browser, ESP32 build, and C152 checks, including a DAX startup test and closed-session AAPL and IBM checks. The worn-watch tests cover repeatability of wrist raise and shake, standby behavior, and battery endurance. Follow their current status in the [test matrix](03.%20Testing/TESTING.md).
+
+## Versioning & Releases
+
+The current release is **v1.0.1**. Releases use `vMAJOR.MINOR.PATCH` tags. See [GitHub Releases](https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/releases), the [changelog](CHANGELOG.md), and the [publication runbook](docs/RELEASE.md).
+
+## License
+
+MIT. The [license](LICENSE) includes the notice for reused Casio StopWatch platform code.
