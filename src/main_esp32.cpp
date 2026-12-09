@@ -13,6 +13,7 @@
 #include "app/watch.h"
 #include "hw/device_display.h"
 #include "hw/device_feedback.h"
+#include "hw/display_motion.h"
 #include "hw/quotes.h"
 #include "hw/setup.h"
 #include "perf_bench.h"
@@ -40,6 +41,10 @@ bool suppressRight = false;
 bool suppressTouch = false;
 uint32_t touchBlockedUntil = 0;
 bool lastDim = false;
+bool orientationKnown = false;
+bool faceUpright = false;
+uint8_t brightness = watch::hw::kActiveBrightness;
+uint32_t shakeWakes = 0;
 bool wifiFailure = false;
 uint32_t rightPressed = 0;
 uint32_t lastTick = 0;
@@ -65,10 +70,16 @@ bool passed(uint32_t now, uint32_t deadline) {
     return !deadline || static_cast<int32_t>(now - deadline) >= 0;
 }
 
+void setBrightness(uint8_t value) {
+    if (brightness == value) return;
+    M5.Display.setBrightness(value);
+    brightness = value;
+}
+
 void active() {
     if (lastDim) {
         if (getCpuFrequencyMhz() != 240) setCpuFrequencyMhz(240);
-        M5.Display.setBrightness(160);
+        setBrightness(watch::hw::kActiveBrightness);
     }
     app.activity(nowMs);
 }
@@ -152,10 +163,14 @@ void pollControls() {
         touchBlockedUntil = nowMs + 35;
     }
     const auto imu = watch::hw::poll_feedback(nowMs, app.dimmed());
-    if (imu.tilt_wake_triggered) {
+    orientationKnown = imu.orientation_known;
+    faceUpright = imu.upright;
+    const bool shakeWake = app.dimmed() && config.shakeToWake && imu.shake_triggered;
+    if (shakeWake) ++shakeWakes;
+    if (imu.tilt_wake_triggered || shakeWake) {
         active();
 #ifdef BEAR_WATCH_QA
-        Serial.println("[QA] wrist raise");
+        Serial.println(shakeWake ? "[QA] shake wake" : "[QA] wrist raise");
 #endif
     }
     if (hapticSecondAt && passed(nowMs, hapticSecondAt)) {
@@ -273,6 +288,10 @@ void serviceDiagnostics() {
     device::DeviceDiagnostics diagnostic;
     diagnostic.batteryPercent = M5.Power.getBatteryLevel();
     diagnostic.imuAvailable = watch::hw::imu_available();
+    diagnostic.orientationKnown = orientationKnown;
+    diagnostic.upright = faceUpright;
+    diagnostic.brightness = brightness;
+    diagnostic.shakeWakes = shakeWakes;
     diagnostic.startup = startup;
 #ifndef BEAR_WATCH_QA
     auto source = device::Provider::None;
@@ -311,7 +330,7 @@ bool updateSettings(Config value, std::string& error) {
         error = "quote_budget_exceeded";
         return false;
     }
-    if (!device::saveSettings(value)) {
+    if (!device::saveSettings(value, true)) {
         error = "storage_failed";
         return false;
     }
@@ -406,9 +425,13 @@ void applyBatch(device::Result& result) {
             const auto genesis = result.prices.front().receivedAt;
             app.market().beginCycle(genesis);
             for (auto& item : result.prices) {
+                const auto& instrument = app.market().instrument(item.slot);
+                if (device::provider(instrument, config) == device::Provider::Eod) {
+                    app.market().setHistory(item.slot, HistoryRange::Day, std::move(item.dailyHistory), utc);
+                }
                 if (!item.quote || !app.market().acceptQuote(item.slot, *item.quote, item.receivedAt))
                     app.market().failQuote(item.slot);
-                else if (app.market().instrument(item.slot).feed == FeedType::EndOfDay)
+                else if (instrument.feed == FeedType::EndOfDay)
                     eodChecked[static_cast<size_t>(item.slot)] = utc;
             }
             if (!app.ringing()) {
@@ -466,7 +489,7 @@ void driveMarket(Timestamp utc) {
         if (kDailyChartOnly && range != HistoryRange::Day) return;
         const auto& item = app.market().instrument(id);
         if (device::provider(item, config) == device::Provider::None ||
-            (item.feed == FeedType::EndOfDay && range == HistoryRange::Day)) return;
+            (device::provider(item, config) == device::Provider::Eod && range == HistoryRange::Day)) return;
         const auto failureAt = historyFailures[static_cast<size_t>(id)][static_cast<size_t>(range)];
         const bool endOfDay = item.feed == FeedType::EndOfDay;
         if (failureAt && nowMs - failureAt < (endOfDay ? 3600000U : 300000U)) return;
@@ -513,7 +536,10 @@ void driveMarket(Timestamp utc) {
                 }
         }
     }
-    if (!request.prices.empty() || request.history || (!utc && due)) {
+    // After setup Wi-Fi, cached closed-market quotes can leave this poll with no data work.
+    // Reconnect the station without refreshing those quotes.
+    const bool needsConnection = due && (!utc || (marketConfigured && !linked));
+    if (!request.prices.empty() || request.history || needsConnection) {
         if (device::launchQuotes(std::move(request))) {
             lastNetworkBurst = nowMs;
             firstClockFailure = nowMs + 60000;
@@ -639,13 +665,13 @@ bool qaCommand(JsonObjectConst request, JsonObject response) {
 }  // namespace
 
 void setup() {
-    Serial.setRxBufferSize(2048);
+    // Buffer a complete setup frame plus the next delimiter during a USB burst.
+    Serial.setRxBufferSize(8192);
     Serial.setTxBufferSize(2048);
     Serial.begin(115200);
     Serial.println("[boot] Bear Watch");
     setenv("TZ", "UTC0", 1);
     tzset();
-    lv_init();
     if (!watch::hw::begin_display()) return;
     watch::hw::FeedbackSettings feedback;
     feedback.speaker_enabled = true;
@@ -658,7 +684,10 @@ void setup() {
     buildPortalOverlay();
     buildDiagnosticPattern();
     config = defaultConfig();
-    device::loadSettings(config);
+    if (device::loadSettings(config) == device::SettingsLoad::Failed) {
+        device::logDeviceEvent(device::DeviceEvent::SettingsLoadFailed);
+        Serial.println("[nvs] saved settings could not be restored");
+    }
     Resume restored;
     const bool haveResume = device::loadResume(restored);
     nowMs = lastTick = splashAt = millis();
@@ -708,14 +737,11 @@ void loop() {
     if (wasStarting && !app.starting()) recordStartup();
     if (app.dimmed() != lastDim) {
         lastDim = app.dimmed();
-        if (lastDim) {
-            M5.Display.setBrightness(28);
-            setCpuFrequencyMhz(80);
-        } else {
-            setCpuFrequencyMhz(240);
-            M5.Display.setBrightness(160);
-        }
+        setCpuFrequencyMhz(lastDim ? 80 : 240);
     }
+    const bool standby = lastDim && !device::hotspotActive() && !testUntil;
+    setBrightness(watch::hw::displayBrightness(standby, config.displayMode == "upright",
+                                               orientationKnown, faceUpright));
     if (app.resumeDue(nowMs) && !device::saveResume(app.resume())) {
         device::logDeviceEvent(device::DeviceEvent::ResumeSaveFailed);
         Serial.println("[nvs] session save failed");

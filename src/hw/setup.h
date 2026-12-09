@@ -25,6 +25,10 @@ struct StartupDiagnostics {
 struct DeviceDiagnostics {
     int batteryPercent = -1;
     bool imuAvailable = false;
+    bool orientationKnown = false;
+    bool upright = false;
+    uint8_t brightness = 0;
+    uint32_t shakeWakes = 0;
     const char* feed = nullptr;
     unsigned quoteCount = 0;
     int64_t latestQuoteUtc = 0;
@@ -32,7 +36,8 @@ struct DeviceDiagnostics {
 };
 enum class DeviceEvent {
     Boot, HotspotStarted, HotspotStopped, HotspotFailed, MarketOnline, MarketOffline,
-    SettingsSaved, SettingsSaveFailed, ResumeSaveFailed, DisplayTest, HapticTest, SpeakerTest
+    SettingsSaved, SettingsSaveFailed, SettingsLoadFailed, ResumeSaveFailed,
+    DisplayTest, HapticTest, SpeakerTest
 };
 void beginSetup(const Config* config, SettingsHandler handler, QaHandler qa = nullptr,
                 DeviceTestHandler test = nullptr);
@@ -43,8 +48,9 @@ bool startHotspot();
 void stopHotspot();
 bool hotspotActive();
 const Hotspot& hotspot();
-bool loadSettings(Config& config);
-bool saveSettings(const Config& config);
+enum class SettingsLoad { Missing, Loaded, Failed };
+SettingsLoad loadSettings(Config& config);
+bool saveSettings(const Config& config, bool allowRecovery = false);
 bool loadResume(Resume& resume);
 bool saveResume(const Resume& resume);
 }  // namespace bear::device

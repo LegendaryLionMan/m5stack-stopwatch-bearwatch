@@ -1,4 +1,5 @@
 #include "hw/device_feedback.h"
+#include "hw/display_motion.h"
 
 #include <Arduino.h>
 #include <M5Unified.h>
@@ -10,7 +11,6 @@ namespace {
 
 constexpr uint32_t kImuPollIntervalMs = 45;
 constexpr uint32_t kTiltCooldownMs = 2200;
-constexpr uint32_t kShakeCooldownMs = 1800;
 constexpr uint32_t kMinTiltAwayMs = 350;
 constexpr uint32_t kMinStepIntervalMs = 260;
 constexpr uint32_t kMaxStepIntervalMs = 1400;
@@ -41,9 +41,8 @@ bool s_was_tilted_away = false;
 uint32_t s_tilted_away_since_ms = 0;
 uint32_t s_last_tilt_wake_ms = 0;
 
-uint8_t s_shake_peaks = 0;
-uint32_t s_first_shake_ms = 0;
-uint32_t s_last_shake_ms = 0;
+UprightDetector s_orientation;
+ShakeDetector s_shake;
 
 bool s_step_armed = false;
 bool s_has_last_step = false;
@@ -123,20 +122,8 @@ void service_imu(uint32_t now_ms, bool allow_tilt_wake, ImuSnapshot* out) {
     }
   }
 
-  // Deliberate wrist shake / flick for Chrono lap split.
-  if (fabsf(hp) > 1.30f && now_ms - s_last_shake_ms >= kShakeCooldownMs) {
-    if (s_shake_peaks == 0 || (now_ms - s_first_shake_ms > 480)) {
-      s_shake_peaks = 1;
-      s_first_shake_ms = now_ms;
-    } else if (now_ms - s_first_shake_ms >= 90) {
-      ++s_shake_peaks;
-      if (s_shake_peaks >= 2) {
-        s_shake_peaks = 0;
-        s_last_shake_ms = now_ms;
-        out->shake_triggered = true;
-      }
-    }
-  }
+  s_orientation.sample(now_ms, az, mag);
+  out->shake_triggered = s_shake.sample(now_ms, hp);
 
   // Wrist tilt-to-wake: detect lowering wrist -> raising flat toward viewer.
   const float tilt_xy = sqrtf(ax * ax + ay * ay);
@@ -199,14 +186,16 @@ ImuSnapshot poll_feedback(uint32_t now_ms, bool allow_tilt_wake) {
   snap.available = s_imu_ready;
   snap.step_count = s_step_count;
   service_imu(now_ms, allow_tilt_wake, &snap);
+  snap.orientation_known = s_orientation.known(now_ms);
+  snap.upright = s_orientation.upright();
   snap.step_count = s_step_count;
   return snap;
 }
 
 void trigger_haptic_pulse(uint16_t duration_ms, uint8_t strength) {
   if (!s_settings.haptic_enabled || duration_ms == 0) return;
-  const uint8_t clamped_strength = strength < 80 ? 80 : strength;
-  M5.Power.setVibration(clamped_strength);
+  const uint8_t effective_strength = strength < 80 ? 80 : strength;
+  M5.Power.setVibration(effective_strength);
   s_vib_active = true;
   s_vib_end_ms = millis() + duration_ms;
 }

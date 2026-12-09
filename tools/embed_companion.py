@@ -6,7 +6,10 @@ from pathlib import Path
 Import("env")  # provided by PlatformIO/SCons
 
 project = Path(env.subst("$PROJECT_DIR"))
-output = Path(env.subst("$BUILD_DIR"))
+build_dir = env.subst("$BUILD_DIR")
+if not build_dir or Path(build_dir).resolve() == project.resolve():
+    raise ValueError("PlatformIO must supply a separate build directory")
+output = Path(build_dir)
 output.mkdir(parents=True, exist_ok=True)
 html = (project / "companion" / "quick-reference.html").read_text(encoding="utf-8")
 

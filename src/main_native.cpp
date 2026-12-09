@@ -20,7 +20,7 @@ lv_display_t* panel = nullptr;
 uint32_t nowMs = 0;
 
 void onTouch(bear::ui::Action action, int32_t value) {
-    app->touch(action, value, nowMs);
+    if (app) app->touch(action, value, nowMs);
 }
 
 bool createWindow() {
@@ -77,8 +77,9 @@ int scenarios(const char* path) {
     config.palette = "alternate";
     app->configure(config);
     ok &= shot("06-alternate.bmp");
+    const auto replayPrice = bear::fixtures::quote(bear::AssetId::BtcUsd, kQaEpoch).price;
     app->trigger({bear::AssetId::BtcUsd, kQaEpoch - 15 * 60, kQaEpoch,
-                  59500, 61700, 3.697});
+                  replayPrice / 1.037, replayPrice, 3.7});
     ok &= shot("07-alert-replay.bmp");
     app->right(nowMs);
     app->touch(bear::ui::Action::SelectRange, 0, nowMs);
@@ -154,8 +155,8 @@ int verify() {
     bear::Watch offline;
     offline.start(0, cfg);
     setFeed(offline, offline.selectedAsset(), bear::FeedType::EndOfDay);
-    check(!offline.startupHistoryPending(offline.selectedAsset(), bear::HistoryRange::Day),
-          "startup skips unavailable intraday history for daily feeds");
+    check(offline.startupHistoryPending(offline.selectedAsset(), bear::HistoryRange::Day),
+          "startup waits for daily bars when an end-of-day instrument is selected");
     offline.tick(splashMax - 1, kQaEpoch, true);
     check(offline.starting() && !offline.dimmed(), "pending startup keeps the display bright");
     offline.tick(splashMax, kQaEpoch, true);
@@ -186,13 +187,13 @@ int verify() {
               "a dormant range cannot change the chart or enqueue startup history");
     } else {
         for (const int range : {1, 3, 0, 2}) {
-            tap(130 + 69 * range, 403);
+            tap(132 + 67 * range, 386);
             check(static_cast<int>(app->selectedRange()) == range, "real pointer selects range chip");
         }
     }
-    tap(100, 61);
+    tap(342, 66);
     check(app->candleChart(), "real pointer switches to candlesticks");
-    tap(100, 61);
+    tap(342, 66);
     check(!app->candleChart(), "real pointer switches back to line");
     frame(nowMs + 20001);
     if (bear::kDailyChartOnly) {
@@ -200,7 +201,7 @@ int verify() {
         check(!app->dimmed() && app->selectedRange() == bear::HistoryRange::Day,
               "daily chart resumes from standby");
     } else {
-        tap(268, 403);
+        tap(266, 386);
         check(!app->dimmed() && app->selectedRange() == bear::HistoryRange::ThreeMonths,
               "one range tap wakes and selects from dim standby");
     }

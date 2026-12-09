@@ -42,17 +42,18 @@ struct Frame {
     Palette palette;
     bool dimmed = false;
     bool candles = false;
+    bool dailyBars = false;
     const char* timeZone = "Etc/UTC";
     int selectedRange = 0;  // 1D, 1W, 3M, 1Y
     int selectedAsset = -1;  // Visible ticker row, -1 when offscreen
     int cursor = -1;
     const char *symbol = "";
-    const char *name = "";
     const char *price = "";
     const char *change = "";
     int changeDirection = 0;
     const char *clock = "";
     const char *status = "";
+    const char *quoteTime = "";
     const char *span = "";
     const char *emptyText = "";
     const char *cursorTime = "";
@@ -69,6 +70,8 @@ struct Frame {
     bool tickerShowsSparklines = true;
     const Point *points = nullptr;
     std::size_t pointCount = 0;
+
+    bool sessionSummary() const { return dailyBars && selectedRange == 0; }
 };
 
 // The frame and strings may be released after render returns.

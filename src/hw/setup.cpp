@@ -1,5 +1,5 @@
 #include "hw/setup.h"
-#include "hw/setup_json.h"
+#include "hw/settings_storage.h"
 #include "bear_companion_html.h"
 
 #include <Arduino.h>
@@ -45,6 +45,7 @@ bool isOnline = false;
 bool isConfigured = false;
 std::string line;
 bool discardSerialLine = false;
+storage::SettingsStorage settingsStorage;
 
 uint32_t uptimeSeconds() { return static_cast<uint32_t>(esp_timer_get_time() / 1000000); }
 
@@ -58,6 +59,7 @@ const char* eventLabel(DeviceEvent event) {
         case DeviceEvent::MarketOffline: return "Market connection went offline";
         case DeviceEvent::SettingsSaved: return "Settings saved";
         case DeviceEvent::SettingsSaveFailed: return "Settings could not be saved";
+        case DeviceEvent::SettingsLoadFailed: return "Saved settings could not be restored";
         case DeviceEvent::ResumeSaveFailed: return "Watch session could not be saved";
         case DeviceEvent::DisplayTest: return "Display test started";
         case DeviceEvent::HapticTest: return "Vibration test started";
@@ -133,11 +135,15 @@ void respond(const char* command, JsonObjectConst body, JsonObject output) {
         status["mode"] = active ? "setup" : "watch";
         status["online"] = isOnline;
         status["configured"] = isConfigured;
+        status["settingsRecoveryPending"] = settingsStorage.recoveryPending();
         status["deviceTools"] = true;
         status["deviceTests"] = testHandler != nullptr;
         status["uptimeSeconds"] = uptimeSeconds();
         status["heapFreeBytes"] = ESP.getFreeHeap();
         status["imuAvailable"] = deviceStatus.imuAvailable;
+        if (deviceStatus.orientationKnown) status["upright"] = deviceStatus.upright;
+        status["brightness"] = deviceStatus.brightness;
+        status["shakeWakes"] = deviceStatus.shakeWakes;
         if (deviceStatus.batteryPercent >= 0 && deviceStatus.batteryPercent <= 100)
             status["batteryPercent"] = deviceStatus.batteryPercent;
         if (deviceStatus.feed) status["feed"] = deviceStatus.feed;
@@ -231,20 +237,9 @@ void processLine() {
 
 bool readBlob(const char* key, JsonDocument& data) {
     Preferences prefs;
-    if (!prefs.begin(kNamespace, true)) return false;
-    const auto size = prefs.getBytesLength(key);
-    if (!size || size > kMaxRequest) return false;
-    std::string bytes(size, '\0');
-    return prefs.getBytes(key, bytes.data(), size) == size &&
-        !deserializeJson(data, bytes, DeserializationOption::NestingLimit(8));
-}
-
-bool writeBlob(const char* key, const JsonDocument& data) {
-    Preferences prefs;
-    if (!prefs.begin(kNamespace, false)) return false;
     std::string bytes;
-    serializeJson(data, bytes);
-    return bytes.size() <= kMaxRequest && prefs.putBytes(key, bytes.data(), bytes.size()) == bytes.size();
+    return prefs.begin(kNamespace, true) && storage::readBytes(prefs, key, bytes) &&
+        readSetupRequest(data, bytes);
 }
 }  // namespace
 
@@ -278,7 +273,7 @@ void setDeviceDiagnostics(const DeviceDiagnostics& diagnostics) {
     deviceStatus = diagnostics;
     deviceStatus.feed = nullptr;
     if (!diagnostics.feed) return;
-    for (const char* label : {"Coinbase spot", "Twelve Data", "EODHD", "Multiple feeds", "No live feed"}) {
+    for (const char* label : {"Coinbase spot", "Twelve Data", "EODHD", "Alpaca IEX", "Multiple feeds", "No live feed"}) {
         if (strcmp(diagnostics.feed, label) == 0) {
             deviceStatus.feed = label;
             return;
@@ -302,7 +297,7 @@ void serviceSetup(bool online, bool configured) {
             if (!discardSerialLine) processLine();
             line.clear();
             discardSerialLine = false;
-        } else if (next != '\r' && !discardSerialLine) {
+        } else if (!discardSerialLine) {
             if (line.size() < kMaxRequest) line.push_back(static_cast<char>(next));
             else { discardSerialLine = true; line.clear(); }
         }
@@ -342,16 +337,15 @@ void stopHotspot() {
 bool hotspotActive() { return active; }
 const Hotspot& hotspot() { return access; }
 
-bool loadSettings(Config& config) {
-    JsonDocument data;
-    std::string error;
-    return readBlob("config", data) && applySettings(data.as<JsonObjectConst>(), defaultConfig(), config, error, true);
+SettingsLoad loadSettings(Config& config) {
+    Preferences prefs;
+    if (!prefs.begin(kNamespace, false)) return SettingsLoad::Failed;
+    return settingsStorage.load(prefs, config);
 }
 
-bool saveSettings(const Config& config) {
-    JsonDocument data;
-    encodeSettings(data.to<JsonObject>(), config, true);
-    return writeBlob("config", data);
+bool saveSettings(const Config& config, bool allowRecovery) {
+    Preferences prefs;
+    return prefs.begin(kNamespace, false) && settingsStorage.save(prefs, config, allowRecovery);
 }
 
 bool loadResume(Resume& resume) {
@@ -360,8 +354,10 @@ bool loadResume(Resume& resume) {
 }
 
 bool saveResume(const Resume& resume) {
+    Preferences prefs;
+    if (!prefs.begin(kNamespace, false)) return false;
     JsonDocument data;
     encodeResume(data.to<JsonObject>(), resume);
-    return writeBlob("resume", data);
+    return storage::writeBlob(prefs, "resume", data);
 }
 }  // namespace bear::device

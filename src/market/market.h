@@ -126,6 +126,7 @@ SessionState marketSession(const Instrument& asset, Timestamp now);
 SessionState marketSession(AssetId id, Timestamp now);
 Timestamp marketSessionId(const Instrument& asset, Timestamp now);
 Timestamp latestMarketSessionId(const Instrument& asset, Timestamp now);
+Timestamp previousCloseDay(const Instrument& asset, Timestamp quoteTime);
 bool eligibleForPolling(const Instrument& asset, Timestamp now);
 bool eligibleForPolling(AssetId id, Timestamp now);
 

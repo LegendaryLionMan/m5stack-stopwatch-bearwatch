@@ -209,6 +209,9 @@ bool MarketModel::setHistory(AssetId id, HistoryRange range, CandleSeries candle
                      [](const Candle& a, const Candle& b) { return a.time < b.time; });
     candles.erase(std::unique(candles.begin(), candles.end(),
                   [](const Candle& a, const Candle& b) { return a.time == b.time; }), candles.end());
+    if (range == HistoryRange::Day && instrument(id).feed == FeedType::EndOfDay) {
+        candles.erase(candles.begin(), candles.end() - 1);
+    }
 
     HistoryState& cache = states_[index(id)].histories[index(range)];
     if (fetchedAt > 0 && cache.fetchedAt > fetchedAt) return false;
@@ -293,13 +296,7 @@ void MarketModel::updateDailyChange(AssetId id) {
     Quote& quote = *current;
     if (!quote.hasPreviousClose) {
         const Instrument& asset = instrument(id);
-        const Timestamp quoteDay = quote.timestamp - quote.timestamp % kDay;
-        Timestamp previousDay = quoteDay - kDay;
-        if (asset.type != AssetType::Crypto) {
-            // Supported equity venues have a previous trading session on an earlier UTC date.
-            const Timestamp previousSession = latestMarketSessionId(asset, quoteDay - 1);
-            previousDay = previousSession - previousSession % kDay;
-        }
+        const Timestamp previousDay = previousCloseDay(asset, quote.timestamp);
         quote.previousClose = 0;
         if (previousDay > 0) {
             std::array<HistoryRange, 2> ranges{HistoryRange::ThreeMonths, HistoryRange::Year};
@@ -357,11 +354,9 @@ void MarketModel::updateAlarm(AssetId id, const Quote& quote, Timestamp received
     }
     auto& samples = alarm.samples;
     if (!samples.empty() && quote.timestamp == samples.back().time) {
-        if (quote.price != samples.back().price) {
-            samples.back().price = quote.price;
-            alarm.candidate.reset();
-        }
-        return;
+        if (quote.price == samples.back().price) return;
+        // Re-evaluate the replacement against the preceding samples.
+        samples.pop_back();
     }
 
     alarm.candidate.reset();

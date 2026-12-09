@@ -23,7 +23,9 @@ class Watch:
         packet = {"id": ident, "cmd": command, **extra}
         frame = ("@JSON " + json.dumps(packet, separators=(",", ":")) + "\n").encode("ascii")
         retry = command in ("get_status", "get_config") or (
-            command == "qa" and extra.get("step") in ("status", "range", "cursor", "bench_reset", "raise", "ack", "capture_chunk")
+            command == "qa" and extra.get("step") in (
+                "status", "range", "cursor", "bench_reset", "raise", "ack", "capture", "capture_chunk"
+            )
         )
         for attempt in range(2 if retry else 1):
             if attempt:
@@ -67,6 +69,50 @@ def wait_for_opening_view(watch):
     raise TimeoutError("QA startup screen did not finish")
 
 
+def verify_usb_framing(watch, palette):
+    alternate = "classic" if palette == "alternate" else "alternate"
+    requests = []
+    for suffix in (b" {}", b"trailing diagnostic", b"\x00"):
+        ident = 9000 + len(requests)
+        command = {"id": ident, "cmd": "set_config", "config": {"palette": alternate}}
+        requests.append(b"@JSON " + json.dumps(command).encode("ascii") + suffix + b"\n")
+
+    command = {"id": 9003, "cmd": "set_config", "config": {"palette": alternate}}
+    frame = b"@JSON " + json.dumps(command).encode("ascii")
+    requests.append(frame.replace(b"set_config", b"set_\rconfig") + b"\n")
+    requests.append(frame.replace(b"9003", b"9004") + b" " * 4100 + b"\n")
+    for request in requests:
+        watch.connection.write(request)
+        watch.connection.flush()
+        time.sleep(.06)
+
+    watch.connection.write(b'@JSON \t{"id":9010,\r')
+    watch.connection.flush()
+    time.sleep(.05)
+    watch.connection.write(b'"cmd":"get_config"} \r\n@JSON {"id":9011,"cmd":"get_status"}\n')
+    watch.connection.flush()
+    replies = {}
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        frame = watch.connection.readline()
+        if not frame.startswith(b"@JSON "):
+            continue
+        try:
+            reply = json.loads(frame[6:])
+        except json.JSONDecodeError:
+            continue
+        ident = reply.get("id")
+        if isinstance(ident, int) and 9000 <= ident <= 9011:
+            replies[ident] = reply
+        if 9010 in replies and 9011 in replies:
+            break
+
+    expect(not any(9000 <= ident <= 9004 for ident in replies), "malformed and oversized USB writes are rejected")
+    expect(replies.get(9010, {}).get("ok") and replies[9010]["config"]["palette"] == palette,
+           "split USB frame with CRLF succeeds and rejected writes leave settings intact")
+    expect(replies.get(9011, {}).get("ok"), "a following USB frame succeeds without a retry")
+
+
 def run_suite(watch, rounds):
     saved = watch.command("get_config")["config"]
     try:
@@ -76,6 +122,7 @@ def run_suite(watch, rounds):
                "AMOLED geometry from hardware driver")
         expect(boot["imu"], "BMI270 detected")
         expect(not watch.command("get_status")["status"].get("password"), "status avoids password fields")
+        verify_usb_framing(watch, saved["palette"])
         watch.step("raise")
         if watch.step("status")["screen"] != "chart":
             watch.step("left")
@@ -94,7 +141,8 @@ def run_suite(watch, rounds):
         alternate = watch.command("set_config", config={"palette": "alternate"})["config"]
         expect(alternate["palette"] == "alternate", "setup publishes changed palette")
         expect(watch.command("get_config")["config"]["palette"] == "alternate", "read-back matches NVS save")
-        expect("password" not in alternate["wifi"] and "twelveData" not in alternate["credentials"],
+        expect("password" not in alternate["wifi"] and
+               {"twelveData", "eodhd", "alpacaKey", "alpacaSecret"}.isdisjoint(alternate["credentials"]),
                "settings response masks credentials")
 
         expected = watch.step("range", value=0 if daily_only else 2)
@@ -176,22 +224,29 @@ def capture_screenshot(watch, destination):
     finally:
         watch.step("release_capture")
 
-    # PNG RGB scanlines from the exact little-endian RGB565 bytes sent to the display.
+    # Check pixel centers against the same circular mask used by qa_native.ps1.
+    radius_squared = min(width, height) ** 2
     rows = bytearray()
     for y in range(height):
         rows.append(0)
         start = 2 * y * width
-        for (pixel,) in struct.iter_unpack("<H", pixels[start:start + 2 * width]):
+        dy = 2 * y + 1 - height
+        for x, (pixel,) in enumerate(struct.iter_unpack("<H", pixels[start:start + 2 * width])):
+            dx = 2 * x + 1 - width
+            if dx * dx + dy * dy > radius_squared:
+                rows.extend((0, 0, 0, 0))
+                continue
             red = (pixel >> 11) & 31
             green = (pixel >> 5) & 63
             blue = pixel & 31
-            rows.extend(((red << 3) | (red >> 2), (green << 2) | (green >> 4), (blue << 3) | (blue >> 2)))
+            rows.extend(((red << 3) | (red >> 2), (green << 2) | (green >> 4),
+                         (blue << 3) | (blue >> 2), 255))
 
     def png_chunk(kind, data):
         content = kind + data
         return struct.pack(">I", len(data)) + content + struct.pack(">I", zlib.crc32(content))
 
-    header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
+    header = struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0)
     destination.write_bytes(b"\x89PNG\r\n\x1a\n" + png_chunk(b"IHDR", header) +
                             png_chunk(b"IDAT", zlib.compress(rows)) + png_chunk(b"IEND", b""))
     print(f"Saved {width} × {height} display capture to {destination}", flush=True)
@@ -203,7 +258,7 @@ def main():
     parser.add_argument("--rounds", type=int, default=3)
     operations = parser.add_mutually_exclusive_group()
     operations.add_argument("--production-smoke", action="store_true")
-    operations.add_argument("--screenshot", type=Path, help="Save a PNG from live QA firmware")
+    operations.add_argument("--screenshot", type=Path, help="Save a round PNG from live QA firmware")
     options = parser.parse_args()
     with serial.Serial(options.port, 115200, timeout=.25) as connection:
         time.sleep(.8)

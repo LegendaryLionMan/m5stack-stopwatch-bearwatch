@@ -1,4 +1,5 @@
 #include "hw/device_display.h"
+#include "hw/display_motion.h"
 #include "perf_bench.h"
 
 #include <Arduino.h>
@@ -21,8 +22,6 @@ constexpr int kBufferLines = 48;
 constexpr uint8_t kExpanderProbeAttempts = 20;
 constexpr uint32_t kExpanderProbeDelayMs = 50;
 
-uint8_t * s_buffer_a = nullptr;
-uint8_t * s_buffer_b = nullptr;
 bool s_flush_logged = false;
 #ifdef BEAR_WATCH_LIVE_QA
 uint8_t* s_capture = nullptr;
@@ -160,32 +159,38 @@ bool begin_display() {
         lv_draw_buf_width_to_stride(static_cast<uint32_t>(panel_width), cf);
     if (stride == 0U) {
         Serial.println("Could not compute LVGL draw buffer stride.");
+        lv_display_delete(display);
         return false;
     }
     const size_t bytes =
         static_cast<size_t>(stride) * static_cast<size_t>(kBufferLines);
-    s_buffer_a = allocate_buffer(bytes);
-    s_buffer_b = allocate_buffer(bytes);
-    if (s_buffer_a == nullptr || s_buffer_b == nullptr) {
+    auto* buffer_a = allocate_buffer(bytes);
+    auto* buffer_b = allocate_buffer(bytes);
+    if (buffer_a == nullptr || buffer_b == nullptr) {
         Serial.println("Could not allocate both LVGL draw buffers.");
+        heap_caps_free(buffer_a);
+        heap_caps_free(buffer_b);
+        lv_display_delete(display);
         return false;
     }
-
-    lv_display_set_buffers_with_stride(display, s_buffer_a, s_buffer_b,
-                                       static_cast<uint32_t>(bytes), stride,
-                                       LV_DISPLAY_RENDER_MODE_PARTIAL);
-    lv_display_set_flush_cb(display, flush);
 
     lv_indev_t * touch = lv_indev_create();
     if (touch == nullptr) {
         Serial.println("Could not create the LVGL touch input.");
+        heap_caps_free(buffer_a);
+        heap_caps_free(buffer_b);
+        lv_display_delete(display);
         return false;
     }
+    lv_display_set_buffers_with_stride(display, buffer_a, buffer_b,
+                                       static_cast<uint32_t>(bytes), stride,
+                                       LV_DISPLAY_RENDER_MODE_PARTIAL);
+    lv_display_set_flush_cb(display, flush);
     lv_indev_set_type(touch, LV_INDEV_TYPE_POINTER);
     lv_indev_set_display(touch, display);
     lv_indev_set_read_cb(touch, read_touch);
 
-    M5.Display.setBrightness(160);
+    M5.Display.setBrightness(kActiveBrightness);
     return true;
 }
 

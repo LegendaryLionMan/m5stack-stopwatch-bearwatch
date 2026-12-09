@@ -19,6 +19,8 @@ struct Config {
     std::vector<Listing> watchlist;
     int defaultRange = 0;
     std::string chartStyle = "line";
+    std::string displayMode = "always";
+    bool shakeToWake = false;
     std::string timeZone = "Etc/UTC";
     bool autoTimeZone = false;
     std::string palette = "classic";

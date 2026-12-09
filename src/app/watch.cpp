@@ -147,8 +147,7 @@ void Watch::configure(const Config& config) {
 bool Watch::startupHistoryPending(AssetId id, HistoryRange range) const {
     if (kDailyChartOnly && range != HistoryRange::Day) return false;
     const auto& instrument = market_.instrument(id);
-    if (instrument.sourceLabel.empty() ||
-        (instrument.feed == FeedType::EndOfDay && range == HistoryRange::Day)) return false;
+    if (instrument.sourceLabel.empty()) return false;
     const auto& history = market_.historyState(id, range);
     return history.candles.empty() && !history.lastRequestFailed;
 }
@@ -339,6 +338,7 @@ bool Watch::paint() {
 
     const auto assetId = selectedAsset();
     const auto& asset = market_.instrument(assetId);
+    frame.dailyBars = asset.feed == FeedType::EndOfDay;
     const auto& state = market_.state(assetId);
     const auto* quote = state.quote ? &*state.quote : nullptr;
     const auto price = priceLabel(quote ? quote->price : 0);
@@ -347,29 +347,25 @@ bool Watch::paint() {
     const bool noFeed = !demo_ && asset.sourceLabel.empty();
     std::string status = setup_ ? "Setup hotspot" : noFeed ? "No feed configured" :
                         !configured_ && !demo_ ? "Hold Right for setup" : label;
+    std::string quoteTime;
     if (quote) {
-        if (!status.empty()) status += " / ";
-        const auto today = displayCalendar(utc_, config_.timeZone);
-        const auto quoted = displayCalendar(quote->timestamp, config_.timeZone);
-        const bool older = quoted.tm_year != today.tm_year || quoted.tm_yday != today.tm_yday;
-        status += "As of " + timeAt(quote->timestamp, older ? "%d %b %H:%M" : "%H:%M");
-    }
-    std::string title = asset.name;
-    if (config_.venue) {
-        if (!title.empty()) title += " / ";
-        title += (asset.sourceLabel.empty() ? asset.venue : asset.sourceLabel) +
-                 (asset.currency.empty() ? "" : " / " + asset.currency);
+        if (frame.dailyBars) {
+            quoteTime = "As of " + displayTime(quote->timestamp, "Etc/UTC", "%d %b");
+        } else {
+            const auto today = displayCalendar(utc_, config_.timeZone);
+            const auto quoted = displayCalendar(quote->timestamp, config_.timeZone);
+            const bool older = quoted.tm_year != today.tm_year || quoted.tm_yday != today.tm_yday;
+            quoteTime = "As of " + displayTime(quote->timestamp, config_.timeZone, older ? "%d %b %H:%M" : "%H:%M");
+        }
     }
     frame.symbol = asset.ticker.c_str();
-    frame.name = title.c_str();
     frame.price = price.c_str();
     frame.changeDirection = direction(quote);
     frame.status = status.c_str();
+    frame.quoteTime = quoteTime.c_str();
     frame.cursor = cursor_;
     const auto& history = market_.historyState(assetId, selectedRange());
     frame.emptyText = noFeed ? "Set up a market feed" :
-        asset.feed == FeedType::EndOfDay && selectedRange() == HistoryRange::Day ?
-            (kDailyChartOnly ? "Intraday chart unavailable" : "Daily source: try 1W, 3M or 1Y") :
         !demo_ && !online_ && state.lastRequestFailed ? "Chart unavailable offline" :
         !demo_ && !history.lastRequestFailed ? "Waiting for chart data" : "No history for this range";
     frame.selectedAsset = static_cast<int>(selected_) - top_;
@@ -422,7 +418,8 @@ bool Watch::paint() {
         cursorPrice = priceLabel(replay_->fromPrice) + " / " + priceLabel(replay_->toPrice);
     } else if (cursor_ >= 0 && static_cast<size_t>(cursor_) < points.size()) {
         const auto& point = points[static_cast<size_t>(cursor_)];
-        cursorTime = timeAt(point.timestamp, selectedRange() == HistoryRange::Day ? "%H:%M" : "%d %b %H:%M");
+        cursorTime = frame.dailyBars ? displayTime(point.timestamp, "Etc/UTC", "%d %b") :
+            timeAt(point.timestamp, selectedRange() == HistoryRange::Day ? "%H:%M" : "%d %b %H:%M");
         cursorPrice = priceLabel(point.price);
     }
     frame.span = span.c_str();

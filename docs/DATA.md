@@ -34,6 +34,8 @@ Google Finance’s Sheets function can lag by up to 20 minutes and historical re
 
 A personal EODHD key uses up to 16 requests per UTC day per boot, leaving headroom under the free plan’s 20-call allowance. End-of-day history refreshes at the UTC date boundary. Alpaca IEX is a single-exchange feed. Prices and daily changes can differ from consolidated quotes, and coverage for less active instruments can be sparse.
 
+On 4 December 2026 the free EODHD account returned daily market data for `GDAXI.INDX`, `ABEC.F`, and `AMZ.F` from the PC. On 9 December the C152 opened DAX with the latest EODHD session bar ready at startup. On the same date it loaded Alpaca IEX quotes and 1D charts for `AAPL` and `IBM` during the U.S. market closure and showed the prior regular session. [Device test results](TESTING.md#9-december-2026-bug-fix-retest)
+
 ## Qualify an account
 
 1. Verify display rights and requested venue, symbol, currency and history for each row. Check all four chart ranges. Confirm DAX index identity and XFRA listings independently of symbol text.
@@ -42,8 +44,8 @@ A personal EODHD key uses up to 16 requests per UTC day per boot, leaving headro
 4. Copy `include/watch_config.h.example` to the ignored `include/watch_config.h`. List qualified symbols in the display and/or real-time allowlists and set the actual account caps. Blank Twelve Data allowlists leave that route disabled. The EODHD default allowlist is limited to DAX, ABEC and AMZ and can be overridden. Enter API keys through the companion. There is no credential build input.
 5. Document test dates, applicable exchange sessions, entitlement, account caps and approval status here before pilot sign-off. Keep EOD/delayed routes display-only.
 
-The watch requests one-minute quote bars with intraday Twelve Data routes and uses the completed candle boundary as price time. Display freshness and eligibility for alarms are separate. Open-market data on screen becomes stale after ten minutes. Alarm evaluation requires age of five minutes or less on receipt. Market closure, offline state, provider errors and time corrections break alarm continuity.
+The watch requests one-minute quote bars with intraday Twelve Data routes. It uses the provider's opening timestamp for age and market-session checks, and rejects timestamps in the future. Display freshness and eligibility for alarms are separate. Open-market data on screen becomes stale after ten minutes. Alarm evaluation requires age of five minutes or less on receipt. Market closure, offline state, provider errors and time corrections break alarm continuity.
 
 Twelve Data charts use five-minute bars for 1D, 30-minute bars for 1W, and daily bars for 3M/1Y. Provider timestamps, freshness checks and alarms use UTC. The watch formats the clock and chart labels in the configured time zone. Closed equities use their latest verified regular session for 1D. End-of-day feeds show labeled daily history and have no intraday chart or movement alarm.
 
-The daily-only build requests 1D chart history for the selected instrument and skips background histories. The Coinbase path can fetch the previous UTC day's close once per symbol per day so signed daily changes remain available without downloading longer chart histories. DAX and Frankfurt end-of-day quotes remain supported when configured. Those feeds have no intraday chart.
+The daily-only build requests intraday history for one session on supported feeds. Coinbase and intraday Twelve Data can fetch a previous close for signed daily changes. With EODHD, DAX and the supported Frankfurt listings use the latest completed session's open, high, low and close. The watch shows a single dated End of day bar. The same request supplies the previous close for the signed change.

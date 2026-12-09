@@ -31,7 +31,8 @@ const fixture = {
 const statusFixture = {
   version: 1, online: true, configured: true, deviceTools: true, deviceTests: true,
   uptimeSeconds: 383, heapFreeBytes: 102400, batteryPercent: 79, imuAvailable: true,
-  feed: "Coinbase spot", quoteCount: 2, latestQuoteUtc: 1767225600
+  feed: "Coinbase spot", quoteCount: 2, latestQuoteUtc: 1767225600,
+  startup: {elapsedMs: 2580, view: "chart", quoteCount: 1}
 };
 const initialEvents = [{uptimeSeconds: 0, event: "Watch started"}];
 
@@ -143,9 +144,10 @@ async function verifyGuide(page) {
   assert.equal(await page.evaluate("byId('bear-mark').getBoundingClientRect().width >= 96"), true);
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('.screen-card')].map(card => [card.querySelector('h3').textContent, card.querySelectorAll('.screen-pin').length, card.querySelectorAll('.screen-key li').length])"),
     [["Chart", 7, 7], ["Ticker", 5, 5], ["Alert Replay", 5, 5]]);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.screen-pin')].every(pin => {const p=pin.getBoundingClientRect(), i=pin.closest('.screen-image').getBoundingClientRect(); return p.left>=i.left && p.top>=i.top && p.right<=i.right && p.bottom<=i.bottom})"), true);
 }
 
-async function verifyAP(page, source) {
+async function verifyAP(page, source, embedded) {
   let setupCode = randomBytes(4).toString("hex");
   let denialStatus = 401;
   const calls = [];
@@ -158,7 +160,7 @@ async function verifyAP(page, source) {
       response.writeHead(200, {"Content-Type": "text/html; charset=utf-8"}).end(source);
       return;
     }
-    if (guideImages.has(pathname)) {
+    if (!embedded && guideImages.has(pathname)) {
       response.writeHead(200, {"Content-Type": guideImages.get(pathname)}).end(await readFile(new URL(".." + pathname, companion)));
       return;
     }
@@ -200,8 +202,9 @@ async function verifyAP(page, source) {
     }
     const config = posted ? {
       ...fixture, defaultRange: posted.config.defaultRange, watchlist: posted.config.watchlist,
+      displayMode: posted.config.displayMode, shakeToWake: posted.config.shakeToWake,
       credentials: {...fixture.credentials, eodhdSet: false}
-    } : fixture;
+    } : {...fixture, displayMode: "upright", shakeToWake: true};
     response.end(JSON.stringify({ok: true, config}));
   });
   server.listen(0, "127.0.0.1");
@@ -214,8 +217,24 @@ async function verifyAP(page, source) {
     await verifyGuide(page);
     assert.equal(await page.evaluate("byId('bear-mark').src.startsWith('data:image/png;')"), true);
     assert.equal(await page.evaluate("document.body.classList.contains('daily-chart-only') && getComputedStyle(byId('preview-ranges')).display === 'none'"), true);
+    await page.evaluate("document.querySelector('[aria-controls=configure-watch]').click()");
     await page.evaluate("readConfig({...JSON.parse(" + JSON.stringify(JSON.stringify(fixture)) + "), dailyChartOnly:true})");
     assert.equal(await page.evaluate("!('defaultRange' in writeConfig()) && !('sparklines' in writeConfig().fields)"), true);
+    assert.deepEqual(await page.evaluate("[byId('display-mode').value, byId('shake-to-wake').checked]"), ["always", false]);
+    assert.equal(await page.evaluate("byId('chart').width === 468 && byId('chart').height === 468 && byId('chart').dataset.range === '1D'"), true);
+    assert.deepEqual(await page.evaluate("(()=>{const c=byId('chart').getBoundingClientRect(),b=byId('chart-style-toggle').getBoundingClientRect(); return [Math.round((b.left+b.width/2-c.left)*468/c.width),Math.round((b.top+b.height/2-c.top)*468/c.height)]})()"), [342,66]);
+    assert.deepEqual(await page.evaluate("c152PreviewLayout"), {
+      symbol:[234,36], maximum:[75,91], minimum:[75,112], quote:[392,80], change:[392,115],
+      style:[342,66], plot:[0,137,468,362], ticks:[368], asOf:[234,405], state:[234,423], replayHeader:[234,71], replaySample:[234,126]
+    });
+    assert.equal(await page.evaluate("byId('ticker-as-of').textContent === 'As-of ' + localClock() && byId('ticker-market-state').textContent === 'OFFLINE · MARKET UNKNOWN'"), true);
+    assert.equal(await page.evaluate("!byId('detail-name') && !byId('detail-quote')"), true);
+    await page.evaluate("byId('chart-style-toggle').click()");
+    assert.equal(await page.evaluate("byId('chart-style').value === 'candles' && byId('chart-style-toggle').getAttribute('aria-label') === 'Switch to line chart'"), true);
+    await page.evaluate("byId('chart-style-toggle').click(); byId('replay-preview').click()");
+    assert.equal(await page.evaluate("byId('chart-style').value === 'line' && byId('chart').dataset.replay === 'true' && byId('replay-preview').getAttribute('aria-pressed') === 'true'"), true);
+    await page.evaluate("byId('replay-preview').click(); byId('time-zone').value = 'Europe/Zurich'; byId('time-zone').dispatchEvent(new Event('input', {bubbles:true}))");
+    assert.equal(await page.evaluate("byId('chart').dataset.replay === 'false' && byId('ticker-as-of').textContent === 'As-of ' + localClock() && !byId('ticker-as-of').textContent.includes('Zurich')"), true);
     assert.deepEqual(await page.evaluate("[byId('palette').selectedOptions[0].text, ...chosenColors()]"),
       ["Split Signal", "#64e9ff", "#ff7b90"]);
     assert.deepEqual(await page.evaluate("['--up', '--down'].map(name => document.documentElement.style.getPropertyValue(name))"),
@@ -231,13 +250,20 @@ async function verifyAP(page, source) {
     await page.wait("byId('message').textContent.includes('Check the setup code')");
     await page.evaluate("byId('token').value = " + JSON.stringify(setupCode) + "; byId('ap-form').requestSubmit()");
     await page.wait("byId('connection-state').textContent === 'Connected over setup Wi-Fi'");
+    assert.deepEqual(await page.evaluate("[byId('display-mode').value, byId('shake-to-wake').checked]"), ["upright", true]);
     assert.equal(await page.evaluate("byId('token').value"), "");
     assert.equal(await page.evaluate("byId('password').value"), "");
     assert.equal(await page.evaluate("byId('twelve-data').value"), "");
     assert.equal(await page.evaluate("byId('password-state').textContent"), "Saved on watch");
 
-    const imported = "https://www.google.com/finance/quote/AMZ:FRA?hl=de, ABEC:FRA AMZ:XFRA\n" +
-      "DAX:INDEXDB IBM:NYSE BTC/USD:AGG ETH-USD AAPL AMZ:ETR ABEC:STU DAX:XNAS OTHER:LON";
+    const imported = "https://www.google.com/finance/quote/AMZ:FRA?hl=de, " +
+      "https://www.google.nl/finance/quote/ABEC:FRA AMZ:XFRA\n" +
+      "https://google.es/finance/quote/DAX:INDEXDB https://www.google.com.br/finance/quote/IBM:NYSE " +
+      "BTC/USD:AGG ETH-USD AAPL AMZ:ETR ABEC:STU DAX:XNAS OTHER:LON";
+    for (const host of ["google.com.example.org", "goog1e.nl", "google.co.es"]) {
+      const url = "https://" + host + "/finance/quote/AMZ:FRA";
+      assert.match(await page.evaluate(`parseEntry(${JSON.stringify(url)}).error`), /recognized Google Finance/);
+    }
     await page.evaluate("byId('replace-list').checked = true; byId('import').value = " +
       JSON.stringify(imported) + "; byId('review').click()");
     assert.equal(await page.evaluate(
@@ -257,18 +283,22 @@ async function verifyAP(page, source) {
     assert.notEqual(await page.evaluate("byId('chart').toDataURL()"), shortRange);
     await page.evaluate("byId('absolute').click(); byId('venue').click(); byId('sparklines').click();" +
       "byId('palette').value = 'custom'; byId('up-color').value = '#fff1c2'; byId('up-color').dispatchEvent(new Event('input'))");
-    assert.equal(await page.evaluate("byId('detail-name').textContent"), "DAX");
-    assert.equal(await page.evaluate("document.querySelector('#detail-quote small.positive').textContent"), "+104.78");
+    assert.equal(await page.evaluate("byId('chart').dataset.symbol"), "DAX");
+    assert.equal(await page.evaluate("byId('chart').dataset.range"), "1Y");
     assert.equal(await page.evaluate("document.querySelector('#preview-ranges [aria-pressed=true]').textContent"), "1Y");
     assert.equal(await page.evaluate("document.querySelectorAll('#overview canvas').length"), 0);
     assert.equal(await page.evaluate("byId('overview').scrollHeight > byId('overview').clientHeight"), true);
     assert.equal(await page.evaluate("document.documentElement.style.getPropertyValue('--up')"), "#fff1c2");
 
     await page.evaluate("byId('chart-style').value = 'candles'; byId('time-zone').value = 'Europe/Zurich'");
+    await page.evaluate("byId('display-mode').value = 'always'; byId('shake-to-wake').click()");
     await page.evaluate("byId('clear-eodhd').click(); byId('settings').requestSubmit()");
     await page.wait("byId('message').textContent === 'Saved settings to the watch.'");
     assert.equal(posted.config.defaultRange, "1Y");
     assert.equal(posted.config.chartStyle, "candles");
+    assert.equal(posted.config.displayMode, "always");
+    assert.equal(posted.config.shakeToWake, false);
+    assert.deepEqual(await page.evaluate("[byId('display-mode').value, byId('shake-to-wake').checked]"), ["always", false]);
     assert.equal(posted.config.timeZone, "Europe/Zurich");
     assert.equal(posted.config.autoTimeZone, false);
     assert.equal(posted.config.fields.absoluteChange, true);
@@ -282,6 +312,7 @@ async function verifyAP(page, source) {
     await page.evaluate("document.querySelector('[aria-controls=device-tools]').click()");
     await page.wait("byId('device-message').textContent === 'Status and logs refreshed.'");
     assert.match(await page.evaluate("byId('device-status').textContent"), /Paused for setup.*Coinbase spot.*Quoted listings2.*2026-01-01 00:00:00.*79%.*00:06:23.*100 KiB/);
+    assert.match(await page.evaluate("byId('device-status').textContent"), /Startup time2\.6 sOpening screenChartQuotes at startup1/);
     assert.equal(await page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), true);
     assert.match(await page.evaluate("byId('device-log').textContent"), /\+00:00:00Watch started/);
     await page.evaluate("document.querySelector('[data-test=display]').click()");
@@ -306,7 +337,8 @@ async function verifyAP(page, source) {
       denialStatus = status;
       setupCode = randomBytes(4).toString("hex");
       await page.evaluate("byId('ssid').value = 'Unsaved draft'; " + action);
-      await page.wait("byId('message').textContent.includes('Check the setup code') && !byId('connect-ap').disabled");
+      const message = status === 401 ? "Check the setup code shown on the watch." : "Join the setup Wi-Fi shown on the watch.";
+      await page.wait(`byId('message').textContent === ${JSON.stringify(message)} && !byId('connect-ap').disabled`);
       assert.equal(await page.evaluate("byId('connection-state').textContent"), "Offline preview");
       assert.equal(await page.evaluate("byId('device-status').hidden && byId('device-log').hidden"), true);
       assert.equal(await page.evaluate("byId('save').disabled && byId('refresh-device').disabled && document.querySelector('[data-test=display]').disabled"), true);
@@ -355,7 +387,13 @@ function installSerialMock(savedConfig, status, startupEvents) {
       else if (cmd === "device_test") {
         if (name !== "haptic") throw new Error("Unexpected device test.");
         logs.push({uptimeSeconds: 390, event: "Vibration test started"});
-      } else result = {config: config ? {...savedConfig, defaultRange: config.defaultRange} : savedConfig};
+      } else {
+        if (config) {
+          const {defaultRange, displayMode, shakeToWake} = config;
+          savedConfig = {...savedConfig, defaultRange, displayMode, shakeToWake};
+        }
+        result = {config: savedConfig};
+      }
       const reply = {id, ok: true, ...result};
       const unrelated = {id: id + 100, ok: false};
       const framed = "boot line\r\n@JSON " + JSON.stringify(unrelated) + "\r\n@JSON " + JSON.stringify(reply) + "\r\n";
@@ -379,12 +417,18 @@ async function verifySerial(page) {
   await page.evaluate("document.querySelector('[aria-controls=configure-watch]').click()");
   await page.evaluate("byId('connect-usb').click()");
   await page.wait("byId('connection-state').textContent === 'Connected over USB'");
+  assert.deepEqual(await page.evaluate("[byId('display-mode').value, byId('shake-to-wake').checked]"), ["always", false]);
+  await page.evaluate("byId('display-mode').value = 'upright'; byId('shake-to-wake').click()");
   await page.evaluate("byId('range').value = '3M'; byId('settings').requestSubmit()");
   await page.wait("byId('message').textContent === 'Saved settings to the watch.'");
   assert.deepEqual(await page.evaluate("serialRequests.map(job => [job.id, job.cmd])"), [
     [1, "get_status"], [2, "get_config"], [3, "set_config"]
   ]);
-  assert.equal(await page.evaluate("serialRequests.at(-1).config.defaultRange"), "3M");
+  const {defaultRange, displayMode, shakeToWake} = await page.evaluate("serialRequests.at(-1).config");
+  assert.equal(defaultRange, "3M");
+  assert.equal(displayMode, "upright");
+  assert.equal(shakeToWake, true);
+  assert.deepEqual(await page.evaluate("[byId('display-mode').value, byId('shake-to-wake').checked]"), ["upright", true]);
   await page.evaluate("document.querySelector('[aria-controls=device-tools]').click()");
   await page.wait("byId('device-message').textContent === 'Status and logs refreshed.'");
   assert.match(await page.evaluate("byId('device-status').textContent"), /Watch modeWatch.*Market connectionConnected/);
@@ -419,7 +463,16 @@ try {
     if (browser.exitCode !== null) throw new Error("Headless browser exited before the test could connect.");
     return openPage(profile);
   }, "headless browser startup");
-  await verifyAP(page, await readFile(companion));
+  const header = process.env.BEAR_WATCH_EMBEDDED_HEADER;
+  let source = await readFile(companion, "utf8");
+  if (header) {
+    const generated = await readFile(header, "utf8");
+    const match = generated.match(/R"bearwatch\(([\s\S]*)\)bearwatch";\s*$/);
+    assert.ok(match, "Firmware companion header contains its HTML");
+    source = match[1];
+  }
+  await verifyAP(page, source, Boolean(header));
+  if (header) console.log("PASS firmware companion loads all guide images without separate asset requests");
   console.log("PASS setup Wi-Fi, ordered import, mobile layout, interactive previews, device tools, and print");
   await verifySerial(page);
   console.log("PASS USB setup in watch mode, split serial replies, save, device tools, and disconnect");

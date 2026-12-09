@@ -23,6 +23,7 @@ struct PriceResult {
     AssetId slot;
     Timestamp receivedAt = 0;
     std::optional<Quote> quote;
+    CandleSeries dailyHistory;
 };
 struct Result {
     unsigned generation = 0;

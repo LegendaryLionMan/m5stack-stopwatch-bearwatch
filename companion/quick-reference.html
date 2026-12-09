@@ -57,6 +57,13 @@
 }
 
 .daily-chart-only .multi-range-only { display: none !important; }
+.chart-preview{position:relative;max-width:468px;margin:0 auto;background:#080b10;border-radius:7px;overflow:hidden}
+.chart-preview canvas{aspect-ratio:1;image-rendering:auto}
+.chart-style-toggle{position:absolute;left:calc(73.08% - 17px);top:calc(14.1% - 17px);width:34px;height:34px;min-height:34px;padding:7px;display:grid;place-items:center;background:#101820;border:1px solid #51616a;border-radius:50%;color:#f1f1e7}
+.chart-style-toggle svg{width:18px;height:18px;display:block}
+.replay-preview{min-height:30px;padding:3px 8px;font-size:.76rem}
+.ticker-clock{padding:2px 0 5px;text-align:center;color:#aeb6ad;font-size:.72rem;line-height:1.2}
+.ticker-state{display:flex;justify-content:center;gap:10px;padding-top:5px;color:#aeb6ad;font-size:.68rem;letter-spacing:.04em}
 </style>
 </head>
 <body class="daily-chart-only">
@@ -110,13 +117,21 @@
           <label class="multi-range-only">Default chart range<select id="range"><option>1D</option><option>1W</option><option>3M</option><option>1Y</option></select></label>
           <label>Chart type<select id="chart-style"><option value="line">Line</option><option value="candles">Candlesticks</option></select></label>
           <label>Clock time zone<select id="time-zone"><option value="Etc/UTC">UTC</option><option value="Europe/Zurich">Central Europe (Zurich)</option><option value="Europe/London">United Kingdom (London)</option><option value="Europe/Athens">Eastern Europe (Athens)</option><option value="America/New_York">U.S. Eastern (New York)</option><option value="America/Chicago">U.S. Central (Chicago)</option><option value="America/Denver">U.S. Mountain (Denver)</option><option value="America/Los_Angeles">U.S. Pacific (Los Angeles)</option><option value="America/Phoenix">Arizona (Phoenix)</option><option value="America/Sao_Paulo">Brazil (São Paulo)</option><option value="Asia/Dubai">UAE (Dubai)</option><option value="Asia/Kolkata">India (Kolkata)</option><option value="Asia/Singapore">Singapore</option><option value="Asia/Tokyo">Japan (Tokyo)</option><option value="Australia/Brisbane">Australia (Brisbane)</option></select></label>
-          <label class="check"><input id="auto-time-zone" type="checkbox"> Use this phone or computer’s time zone when saving</label>
-          <p class="hint span" id="zone-note" role="status">Automatic setup uses the browser's time zone over USB or setup Wi-Fi.</p>
+          <label class="check"><input id="auto-time-zone" type="checkbox"> Detect the time zone in this browser</label>
+          <p class="hint span" id="zone-note" role="status">The watch uses the time zone you save here.</p>
           <label>Gain and loss colors<select id="palette"><option value="classic">Split Signal</option><option value="alternate">Alternate</option><option value="custom">Custom</option></select></label>
           <label id="down-label" hidden>Loss color<input id="down-color" type="color" value="#ff7b90"></label>
           <label id="up-label" hidden>Gain color<input id="up-color" type="color" value="#64e9ff"></label>
           <p class="hint span" id="color-guide" hidden>Choose colors with at least 4.5:1 contrast on the watch background.</p>
         </div>
+        <fieldset>
+          <legend>Standby and wake</legend>
+          <div class="form-grid">
+            <label>Standby display<select id="display-mode" aria-describedby="standby-note"><option value="always">Always on (dim)</option><option value="upright">Upright only (dim)</option></select></label>
+            <label class="check"><input type="checkbox" id="shake-to-wake"> Shake to wake</label>
+            <p class="hint span" id="standby-note">In Upright only mode, the screen goes dark in standby when the watch is tilted away from upright.</p>
+          </div>
+        </fieldset>
         <fieldset>
           <legend>Display fields</legend>
           <div class="form-grid">
@@ -162,12 +177,16 @@
     <div class="preview-group">
       <section class="preview" aria-labelledby="overview-title">
         <div class="preview-head"><h3 id="overview-title">Ticker</h3><span>SYMBOL · PRICE · DAY %</span></div>
+        <div id="ticker-clock" class="ticker-clock" aria-label="Local clock"></div>
         <div id="overview" class="screen"></div>
+        <div id="ticker-state" class="ticker-state" aria-label="Local clock and market state"><span id="ticker-as-of"></span><span id="ticker-market-state">MARKET UNKNOWN</span></div>
       </section>
       <section class="preview" aria-labelledby="detail-title">
-        <div class="preview-head"><h3 id="detail-title">Chart</h3><span id="detail-name"></span></div>
-        <div id="detail-quote" class="quote"></div>
-        <canvas id="chart" width="400" height="220" aria-label="Illustrative price history"></canvas>
+        <div class="preview-head"><h3 id="detail-title">Chart</h3><button id="replay-preview" class="replay-preview" type="button" aria-pressed="false">Alert Replay</button></div>
+        <div class="chart-preview">
+          <canvas id="chart" width="468" height="468" aria-label="Illustrative C152 chart preview"></canvas>
+          <button id="chart-style-toggle" class="chart-style-toggle" type="button" aria-label="Switch to candlesticks" title="Switch chart style"><svg id="chart-style-icon" viewBox="0 0 20 20" aria-hidden="true"></svg></button>
+        </div>
         <div class="ranges multi-range-only" id="preview-ranges" aria-label="Preview chart range"></div>
       </section>
     </div>
@@ -203,58 +222,58 @@
       <h3 id="screen-02-chart">Chart</h3>
       <div class="screen-image">
         <img src="../tests/golden/02-chart.png" width="468" height="468" alt="Chart screen with numbered callouts explained below">
-        <span class="screen-pin" style="--x:63%;--y:10%" aria-hidden="true">1</span>
-        <span class="screen-pin" style="--x:32%;--y:22%" aria-hidden="true">2</span>
-        <span class="screen-pin" style="--x:48%;--y:19%" aria-hidden="true">3</span>
-        <span class="screen-pin" style="--x:63%;--y:27%" aria-hidden="true">4</span>
-        <span class="screen-pin" style="--x:83%;--y:60%" aria-hidden="true">5</span>
-        <span class="screen-pin" style="--x:80%;--y:13%" aria-hidden="true">6</span>
-        <span class="screen-pin" style="--x:73%;--y:94%" aria-hidden="true">7</span>
+        <span class="screen-pin" style="--x:70%;--y:8%" aria-hidden="true">1</span>
+        <span class="screen-pin" style="--x:38%;--y:26%" aria-hidden="true">2</span>
+        <span class="screen-pin" style="--x:90%;--y:17%" aria-hidden="true">3</span>
+        <span class="screen-pin" style="--x:90%;--y:25%" aria-hidden="true">4</span>
+        <span class="screen-pin" style="--x:87%;--y:55%" aria-hidden="true">5</span>
+        <span class="screen-pin" style="--x:72%;--y:14%" aria-hidden="true">6</span>
+        <span class="screen-pin" style="--x:79%;--y:90%" aria-hidden="true">7</span>
       </div>
       <ol class="screen-key">
-        <li><b>Clock</b> Current time in the selected time zone.</li>
-        <li><b>Instrument</b> Symbol, name, venue and quote currency.</li>
-        <li><b>Price</b> Latest available quote, or a dash when unavailable.</li>
+        <li><b>Instrument</b> The centered symbol identifies the selected listing.</li>
+        <li><b>Daily high and low</b> Max and Min show the day's price extremes.</li>
+        <li><b>Latest quote</b> The right side shows the latest available price, or a dash when unavailable.</li>
         <li><b>Daily change</b> Change from the previous close. Blue marks gains and red marks losses.</li>
-        <li><b>Price history</b> Read the time scale and H/L values. Drag to inspect a sample. Tap Line or Candles above the symbol to switch.</li>
-        <li><b>Range</b> The chart shows one day. Press Right to advance to the next asset.</li>
-        <li><b>Quote time</b> The “As of” timestamp uses the selected time zone. Market and connection labels appear here when relevant.</li>
+        <li><b>Price history</b> The edge-to-edge plot uses local-time ticks. Drag to inspect a sample.</li>
+        <li><b>Chart style</b> Tap the centered icon to switch between Line and Candles. Press Right to advance to the next asset.</li>
+        <li><b>Local time and status</b> The centered footer shows As-of time, connection state, and market state.</li>
       </ol>
     </article>
     <article class="screen-card" aria-labelledby="screen-04-ticker">
       <h3 id="screen-04-ticker">Ticker</h3>
       <div class="screen-image">
         <img src="../tests/golden/04-ticker.png" width="468" height="468" alt="Ticker screen with numbered callouts explained below">
-        <span class="screen-pin" style="--x:70%;--y:20%" aria-hidden="true">1</span>
-        <span class="screen-pin" style="--x:12%;--y:32%" aria-hidden="true">2</span>
-        <span class="screen-pin" style="--x:48%;--y:37%" aria-hidden="true">3</span>
-        <span class="screen-pin" style="--x:85%;--y:42%" aria-hidden="true">4</span>
+        <span class="screen-pin" style="--x:70%;--y:10%" aria-hidden="true">1</span>
+        <span class="screen-pin" style="--x:15%;--y:32%" aria-hidden="true">2</span>
+        <span class="screen-pin" style="--x:24%;--y:38%" aria-hidden="true">3</span>
+        <span class="screen-pin" style="--x:84%;--y:31%" aria-hidden="true">4</span>
         <span class="screen-pin" style="--x:70%;--y:85%" aria-hidden="true">5</span>
       </div>
       <ol class="screen-key">
-        <li><b>Screen title</b> Press Left to switch between Ticker and Chart.</li>
-        <li><b>Listing</b> The highlighted symbol is selected. Name and venue identify the listing.</li>
-        <li><b>Status</b> A row can show a market or feed status beneath the ticker symbol.</li>
+        <li><b>Local clock and screen</b> The top clock uses the selected time zone. Press Left to switch to Chart.</li>
+        <li><b>Listing</b> The highlighted symbol and venue identify the selected instrument.</li>
+        <li><b>Instrument name</b> The name and listing code sit under each symbol.</li>
         <li><b>Price and daily change</b> Each row shows its latest quote and signed daily move.</li>
-        <li><b>As of</b> The update time for the current view. Swipe for more rows, or tap a row to open its chart.</li>
+        <li><b>As-of and status</b> The footer gives the update time and market state without repeating the zone. Swipe for more rows, or tap a row to open its chart.</li>
       </ol>
     </article>
     <article class="screen-card" aria-labelledby="screen-07-alert-replay">
       <h3 id="screen-07-alert-replay">Alert Replay</h3>
       <div class="screen-image">
         <img src="../tests/golden/07-alert-replay.png" width="468" height="468" alt="Alert Replay screen with numbered callouts explained below">
-        <span class="screen-pin" style="--x:72%;--y:15%" aria-hidden="true">1</span>
-        <span class="screen-pin" style="--x:63%;--y:27%" aria-hidden="true">2</span>
-        <span class="screen-pin" style="--x:83%;--y:59%" aria-hidden="true">3</span>
-        <span class="screen-pin" style="--x:80%;--y:33%" aria-hidden="true">4</span>
-        <span class="screen-pin" style="--x:70%;--y:92%" aria-hidden="true">5</span>
+        <span class="screen-pin" style="--x:70%;--y:9%" aria-hidden="true">1</span>
+        <span class="screen-pin" style="--x:88%;--y:22%" aria-hidden="true">2</span>
+        <span class="screen-pin" style="--x:87%;--y:55%" aria-hidden="true">3</span>
+        <span class="screen-pin" style="--x:50%;--y:34%" aria-hidden="true">4</span>
+        <span class="screen-pin" style="--x:69%;--y:15%" aria-hidden="true">5</span>
       </div>
       <ol class="screen-key">
-        <li><b>Alert and symbol</b> Identifies the instrument that triggered the alert.</li>
-        <li><b>Daily change</b> The figure below the price is the daily comparison. The alert move appears at the bottom.</li>
-        <li><b>Trigger samples</b> The highlighted interval and two markers show the samples behind the move.</li>
-        <li><b>Sample readout</b> Start and end times in the selected time zone, with prices underneath.</li>
-        <li><b>Move and elapsed time</b> Either button silences the alarm. Replay stays visible until the next chart interaction.</li>
+        <li><b>Alert and instrument</b> The replay header identifies the symbol whose movement triggered the alert.</li>
+        <li><b>Quote and daily change</b> The right side shows the latest price and its daily move; Max and Min show the day's extremes.</li>
+        <li><b>Trigger samples</b> The marked interval on the plot shows the samples behind the move.</li>
+        <li><b>Cursor sample</b> The readout above the plot gives the selected local time and price.</li>
+        <li><b>Move and window</b> The header below the symbol gives the alert move and lookback. Either button silences the alarm.</li>
       </ol>
     </article>
   </div>
@@ -264,14 +283,14 @@
       <dl>
         <dt>Left and Right</dt><dd>Left switches screens. A short press on Right cycles assets on Chart. Hold Right for 1.5 seconds while awake to open or close setup Wi-Fi.</dd>
         <dt class="no-print">Startup</dt><dd class="no-print">The bear mark stays up while the watch loads its opening view. After 32 seconds, it shows the available data and connection status.</dd>
-        <dt>Wake</dt><dd>The watch dims after 20 seconds of inactivity. Raise your wrist, tap the screen or press a button to wake it. Tap the chart to wake it.</dd>
+        <dt>Wake</dt><dd>After 20 seconds, the standby display dims or goes dark based on your settings. Raise your wrist, tap the screen or press a button to wake it. You can also enable Shake to wake.</dd>
         <dt>Vibration</dt><dd>A drop gives one long pulse. A rise gives two short pulses. Sound is optional. Either button silences the alert.</dd>
       </dl>
     </section>
     <section aria-labelledby="reference-data-title">
       <h3 id="reference-data-title">Read the quote status</h3>
       <dl>
-        <dt>Closed, Delayed or End of day</dt><dd>The market is closed, the feed is delayed, or the last available value is a close. Check the timestamp before comparing prices.</dd>
+      <dt>Closed, Delayed or End of day</dt><dd>Check the quote time before comparing prices. An end-of-day chart shows one dated bar with the latest session's open, high, low and close.</dd>
         <dt>Stale, Offline or Unavailable</dt><dd>A cached price can stay visible with its last timestamp. A dash means the watch has no usable value.</dd>
         <dt>Alert eligibility</dt><dd>Movement alerts need an enabled rule and a qualified, fresh feed. Delayed and display-only quotes do not trigger them.</dd>
       </dl>
@@ -281,7 +300,7 @@
     <h3 id="reference-setup-title">Configure the watch</h3>
     <ol>
       <li>Open <b>Configure Watch</b>. Connect with a USB data cable in desktop Chrome or Edge, or join the setup Wi-Fi and enter the key shown on the watch.</li>
-      <li>Paste Google Finance quote links or <b>SYMBOL:EXCHANGE</b> entries. Confirm the listings, arrange the ticker order, and choose your range, fields and colors.</li>
+      <li>Paste Google Finance quote links or <b>SYMBOL:EXCHANGE</b> entries. Confirm the listings, arrange the ticker order, and choose the display settings.</li>
       <li>Choose <b>Save to watch</b> and wait for confirmation. <b>Live Status &amp; Logs</b> has connection details and display, vibration and speaker tests.</li>
     </ol>
   </section>
@@ -296,6 +315,21 @@ const byId = id => document.getElementById(id);
 const ranges = ["1D", "1W", "3M", "1Y"];
 const palettes = { classic: ["#64e9ff", "#ff7b90"], alternate: ["#62deff", "#ffc166"] };
 const maxRows = 12;
+// Keep the importer offline and match hosts from https://www.google.com/supported_domains exactly.
+const googleDomainSuffixes = new Set(`
+  com cat
+  ad ae al am as at az ba be bf bg bi bj bs bt by ca cd cf cg ch ci cl cm cn cv cz de dj dk dm dz
+  ee es fi fm fr ga ge gg gl gm gr gy hn hr ht hu ie im iq is it je jo kg ki kz la li lk lt lu lv
+  md me mg mk ml mn mu mv mw ne nl no nr nu pl pn ps pt ro rs ru rw sc se sh si sk sm sn so sr st
+  td tg tl tm tn to tt vu ws
+  co.ao co.bw co.ck co.cr co.id co.il co.in co.jp co.ke co.kr co.ls co.ma co.mz co.nz co.th co.tz
+  co.ug co.uk co.uz co.ve co.vi co.za co.zm co.zw
+  com.af com.ag com.ar com.au com.bd com.bh com.bn com.bo com.br com.bz com.co com.cu com.cy
+  com.do com.ec com.eg com.et com.fj com.gh com.gi com.gt com.hk com.jm com.kh com.kw com.lb
+  com.ly com.mm com.mt com.mx com.my com.na com.ng com.ni com.np com.om com.pa com.pe com.pg
+  com.ph com.pk com.pr com.py com.qa com.sa com.sb com.sg com.sl com.sv com.tj com.tr com.tw
+  com.ua com.uy com.vc com.vn
+`.trim().split(/\s+/));
 const venueNames = {
   XNAS: "NASDAQ", XNGS: "NASDAQ Global Select", XNYS: "NYSE", XASE: "NYSE American",
   BATS: "Cboe BZX", ARCX: "NYSE Arca", AGG: "Crypto aggregate", INDEXDB: "DAX index", XFRA: "Frankfurt"
@@ -318,10 +352,16 @@ const fixtureQuotes = {
   ABEC: [165.12, -0.38, "EUR"], AMZ: [194.78, 0.51, "EUR"]
 };
 
+const c152PreviewLayout = {
+  symbol:[234,36], maximum:[75,91], minimum:[75,112], quote:[392,80], change:[392,115],
+  style:[342,66], plot:[0,137,468,362], ticks:[368], asOf:[234,405], state:[234,423], replayHeader:[234,71], replaySample:[234,126]
+};
+
 let watchlist = venueDefaults.map(row => ({...row}));
 let selection = "AAPL:XNGS";
 let previewRange = "1D";
 let dailyOnly = true;
+let replayPreview = false;
 let reviewedEntries = [];
 
 function element(tag, value, className) {
@@ -359,8 +399,9 @@ function parseEntry(raw) {
   if (/^https?:\/\//i.test(entry)) {
     try {
       const url = new URL(entry);
-      if (!/^(?:www\.)?google\.(?:com|ch|de|fr|it|ca|co\.uk|com\.au|co\.jp|co\.in)$/i.test(url.hostname)) {
-        return {raw, error:"Use a Google Finance quote link."};
+      const host = /^(?:www\.)?google\.(.+)$/.exec(url.hostname);
+      if (!googleDomainSuffixes.has(host?.[1])) {
+        return {raw, error:"Use a recognized Google Finance quote link, or enter SYMBOL:EXCHANGE."};
       }
       const path = /^\/finance\/quote\/(.+?)\/?$/i.exec(url.pathname);
       if (!path) return {raw, error:"Use the URL of a specific Google Finance quote."};
@@ -504,6 +545,7 @@ function quoteFor(row) {
 function plot(canvas, row, range, delta, mini) {
   const context = canvas.getContext("2d");
   if (!context) return;
+  if (!mini) return drawC152Preview(canvas, row, range, delta, context);
   const {width, height} = canvas;
   context.clearRect(0, 0, width, height);
   if (!row || delta === null) return;
@@ -549,6 +591,90 @@ function plot(canvas, row, range, delta, mini) {
     } else if (i === 0) context.moveTo(x, y); else context.lineTo(x, y);
   }
   if (!candles) context.stroke();
+}
+
+function localClock() {
+  const zone = byId("time-zone").value || "Etc/UTC";
+  try {
+    return new Intl.DateTimeFormat("en-GB", {timeZone:zone, hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).format(new Date());
+  } catch {
+    return new Intl.DateTimeFormat("en-GB", {timeZone:"Etc/UTC", hour:"2-digit", minute:"2-digit", hourCycle:"h23"}).format(new Date());
+  }
+}
+
+function drawChartStyleIcon() {
+  const candles = byId("chart-style").value === "candles";
+  byId("chart-style-toggle").setAttribute("aria-label", candles ? "Switch to line chart" : "Switch to candlesticks");
+  byId("chart-style-icon").innerHTML = candles ?
+    '<path d="M10 1v18M4 4v12M16 3v14M2 7h4v6H2zM8 8h4v7H8zM14 6h4v8h-4z" fill="none" stroke="currentColor" stroke-width="1.5"/>' :
+    '<path d="M1 14 5 11l4 2 5-7 5 3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>';
+}
+
+function drawC152Preview(canvas, row, range, delta, context = canvas.getContext("2d")) {
+  const {width,height} = canvas;
+  canvas.dataset.symbol = row?.symbol || "";
+  canvas.dataset.range = range;
+  canvas.dataset.replay = String(replayPreview);
+  canvas.dataset.asOf = localClock();
+  context.clearRect(0,0,width,height);
+  context.fillStyle = "#080b10";
+  context.fillRect(0,0,width,height);
+  drawChartStyleIcon();
+  if (!row) return;
+  const quote = quoteFor(row);
+  const [price,currency] = quote ? [quote[0],quote[2]] : [null,""];
+  const colors = chosenColors();
+  const positive = delta >= 0;
+  const changeColor = colors[positive ? 0 : 1];
+  const fmt = value => value.toLocaleString("en", {minimumFractionDigits:2,maximumFractionDigits:2});
+  const text = (value,x,y,options={}) => {
+    context.fillStyle = options.color || "#f1f1e7";
+    context.font = options.font || "12px ui-monospace,Consolas,monospace";
+    context.textAlign = options.align || "left";
+    context.textBaseline = "alphabetic";
+    context.fillText(value,x,y);
+  };
+  text(row.symbol,234,36,{font:"bold 17px ui-monospace,Consolas,monospace",align:"center"});
+  if (!dailyOnly) text(range,234,54,{font:"10px ui-monospace,Consolas,monospace",align:"center",color:"#aeb6ad"});
+  if (replayPreview) text((delta >= 0 ? "+" : "") + Number(delta || 0).toFixed(2) + "% · " + byId("window").value + " MIN",234,71,{font:"bold 11px ui-monospace,Consolas,monospace",align:"center",color:changeColor});
+  text("MAX",18,91,{font:"9px ui-monospace,Consolas,monospace",color:"#aeb6ad"});
+  text(price === null ? "—" : fmt(price * 1.024),75,91,{font:"10px ui-monospace,Consolas,monospace"});
+  text("MIN",18,112,{font:"9px ui-monospace,Consolas,monospace",color:"#aeb6ad"});
+  text(price === null ? "—" : fmt(price * 0.978),75,112,{font:"10px ui-monospace,Consolas,monospace"});
+  text(price === null ? "—" : fmt(price),392,80,{font:"bold 13px ui-monospace,Consolas,monospace",align:"right"});
+  text(price === null ? "" : (delta < 0 ? "−" : "+") + Math.abs(delta).toFixed(2) + "%",392,115,{font:"bold 11px ui-monospace,Consolas,monospace",align:"right",color:changeColor});
+  context.strokeStyle = "#3a4642";
+  context.lineWidth = 1;
+  context.beginPath();
+  for (const y of [193.5,249.5,305.5]) { context.moveTo(0,y); context.lineTo(468,y); }
+  context.stroke();
+  const seed = [...rowKey(row)].reduce((value,char) => value + char.charCodeAt(0),0);
+  const candles = byId("chart-style").value === "candles";
+  let last;
+  context.lineWidth = 2.5;
+  context.strokeStyle = changeColor;
+  context.beginPath();
+  for (let i=0;i<45;i++) {
+    const fraction=i/44;
+    const trend=(delta < 0 ? 1 : -1)*(fraction-.5)*.4;
+    const wave=Math.sin(i*.54+seed)*.13+Math.sin(i*1.76+seed)*.05;
+    const x=fraction*468;
+    const y=249+(trend+wave)*190;
+    if(candles){
+      const open=last ?? y+8;
+      context.strokeStyle=context.fillStyle=colors[y<=open?0:1];
+      context.beginPath(); context.moveTo(x,Math.max(137,Math.min(open,y)-6)); context.lineTo(x,Math.min(362,Math.max(open,y)+6)); context.stroke();
+      context.fillRect(x-2,Math.min(open,y),5,Math.max(3,Math.abs(y-open))); last=y;
+    } else if(i===0) context.moveTo(x,y); else context.lineTo(x,y);
+  }
+  if(!candles) context.stroke();
+  const ticks = range === "1D" ? ["00:00","06:00","12:00","18:00"] : ["−3","−2","−1","NOW"];
+  context.fillStyle="#aeb6ad"; context.font="9px ui-monospace,Consolas,monospace";
+  ticks.forEach((tick,index)=>{context.textAlign=index===0?"left":index===ticks.length-1?"right":"center";context.fillText(tick,index===0?0:index===ticks.length-1?468:index*156,368);});
+  if(replayPreview) text((localClock()) + " · " + (price === null ? "—" : fmt(price * .997)),234,126,{font:"10px ui-monospace,Consolas,monospace",align:"center",color:"#aeb6ad"});
+  text("As-of " + localClock(),234,405,{font:"10px ui-monospace,Consolas,monospace",align:"center",color:"#aeb6ad"});
+  text((activeLink ? "CONNECTED" : "OFFLINE") + " · MARKET UNKNOWN",234,423,{font:"9px ui-monospace,Consolas,monospace",align:"center",color:activeLink ? "#64e9ff" : "#aeb6ad"});
+  drawChartStyleIcon();
 }
 
 function chosenColors() {
@@ -615,22 +741,10 @@ function drawPreviews() {
   if (!watchlist.length) overview.append(element("p", "Your watchlist is empty.", "no-data"));
   overview.scrollTop = tickerScroll;
 
-  byId("detail-name").textContent = row ? row.symbol + (showVenue ? " · " + row.venue : "") : "—";
-  const detail = byId("detail-quote");
-  detail.replaceChildren();
   const fixture = row && quoteFor(row);
-  if (fixture) {
-    const [price, delta, currency] = fixture;
-    const primary = element("span");
-    primary.append(element("strong", number(price, 2)), element("small", currency));
-    const change = element("span");
-    const tone = delta < 0 ? "negative" : "positive";
-    change.append(element("strong", signed(delta, "%"), tone));
-    if (showAbsolute) change.append(element("small", signed(price - price / (1 + delta / 100)), tone));
-    detail.append(primary, change);
-  } else {
-    detail.append(element("span", "No sample price", "hint"));
-  }
+  byId("ticker-as-of").textContent = "As-of " + localClock();
+  byId("ticker-clock").textContent = localClock();
+  byId("ticker-market-state").textContent = (activeLink ? "CONNECTED" : "OFFLINE") + " · MARKET UNKNOWN";
   plot(byId("chart"), row, dailyOnly ? "1D" : previewRange, fixture ? fixture[1] : null, false);
   for (const button of byId("preview-ranges").children) {
     button.setAttribute("aria-pressed", String(button.value === previewRange));
@@ -705,11 +819,18 @@ function showDeviceStatus(status) {
     const utc = new Date(status.latestQuoteUtc * 1000).toISOString();
     fields.push(["Latest quote (UTC)", utc.slice(0, 19).replace("T", " ")]);
   }
-  if (typeof status.firmware === "string") fields.push(["Firmware", status.firmware]);
   if (Number.isInteger(status.batteryPercent)) fields.push(["Battery", status.batteryPercent + "%"]);
   if (typeof status.imuAvailable === "boolean") fields.push(["Motion sensor", status.imuAvailable ? "Available" : "Unavailable"]);
   if (Number.isInteger(status.uptimeSeconds)) fields.push(["Uptime", formatUptime(status.uptimeSeconds)]);
   if (Number.isInteger(status.heapFreeBytes)) fields.push(["Free heap", Math.round(status.heapFreeBytes / 1024) + " KiB"]);
+  const startup = status.startup;
+  if (Number.isInteger(startup?.elapsedMs) && startup.elapsedMs > 0) {
+    fields.push(["Startup time", (startup.elapsedMs / 1000).toFixed(1) + " s"]);
+    if (startup.view === "chart" || startup.view === "ticker") {
+      fields.push(["Opening screen", startup.view === "chart" ? "Chart" : "Ticker"]);
+    }
+    if (Number.isInteger(startup.quoteCount)) fields.push(["Quotes at startup", startup.quoteCount]);
+  }
   for (const [label, value] of fields) {
     const pair = element("div");
     pair.append(element("dt", label), element("dd", String(value)));
@@ -827,9 +948,9 @@ function updateZoneChoice() {
   const select = byId("time-zone");
   if (detected) select.value = detected;
   select.disabled = !!detected;
-  byId("zone-note").textContent = detected ? "Detected on this device: " + detected :
+  byId("zone-note").textContent = detected ? "This browser will save " + detected + " to the watch." :
     byId("auto-time-zone").checked ? "This browser’s zone is outside the watch list. Choose a zone to save." :
-    "Choose a time zone, or use automatic setup from this browser.";
+    "The watch uses the time zone you save here.";
 }
 
 function readConfig(config) {
@@ -849,6 +970,8 @@ function readConfig(config) {
   byId("palette").value = ["classic", "alternate", "custom"].includes(config.palette) ? config.palette : "classic";
   byId("up-color").value = config.upColor || palettes.classic[0];
   byId("down-color").value = config.downColor || palettes.classic[1];
+  byId("display-mode").value = config.displayMode === "upright" ? "upright" : "always";
+  byId("shake-to-wake").checked = config.shakeToWake === true;
   byId("venue").checked = config.fields?.venue ?? true;
   byId("absolute").checked = !!config.fields?.absoluteChange;
   byId("sparklines").checked = config.fields?.sparklines ?? true;
@@ -879,6 +1002,7 @@ function writeConfig() {
     autoTimeZone:byId("auto-time-zone").checked,
     watchlist, ...(dailyOnly ? {} : {defaultRange:byId("range").value}), palette:byId("palette").value,
     upColor:byId("up-color").value, downColor:byId("down-color").value,
+    displayMode:byId("display-mode").value, shakeToWake:byId("shake-to-wake").checked,
     fields:{venue:byId("venue").checked, absoluteChange:byId("absolute").checked,
       ...(dailyOnly ? {} : {sparklines:byId("sparklines").checked})},
     wifi, credentials:{},
@@ -914,6 +1038,7 @@ function syncConnectionControls() {
   const testsAvailable = activeLink && statusSnapshot?.deviceTools === true && statusSnapshot?.deviceTests === true;
   for (const button of testButtons) button.disabled = busy || !testsAvailable;
   byId("connection-state").textContent = activeLink ? "Connected over " + activeLink.type : "Offline preview";
+  drawPreviews();
 }
 
 function setBusy(value) {
@@ -921,24 +1046,42 @@ function setBusy(value) {
   syncConnectionControls();
 }
 
+const setupErrors = {
+  invalid_setup_key:"Check the setup code shown on the watch.",
+  ap_only:"Join the setup Wi-Fi shown on the watch.",
+  request_too_large:"The settings exceed the watch's request limit.",
+  invalid_json:"The watch could not read the request. Reload the companion and try again.",
+  unknown_command:"The watch does not support this action.",
+  config_required:"The request did not include settings. Reload the companion and try again.",
+  unsupported_version:"This version of the companion sends a settings format the watch does not support.",
+  storage_failed:"The watch could not save its settings.",
+  watchlist_size:"The watchlist must contain 1 to 12 instruments.",
+  unverified_venue:"Check the venue for each instrument.",
+  duplicate_listing:"Remove any duplicate symbol and venue combinations.",
+  invalid_range:"Choose a supported chart range.",
+  invalid_palette:"Choose colors that meet the watch's contrast requirement.",
+  invalid_section:"A section of the settings was unreadable. Reload the companion and try again.",
+  invalid_fields:"Check the display field choices.",
+  invalid_alarm:"Check the alarm and sound choices.",
+  invalid_threshold:"Enter an alarm threshold between 0.1% and 50%.",
+  invalid_window:"Enter a whole number from 10 to 60 minutes for the alarm lookback.",
+  invalid_chart_style:"Choose Line or Candlesticks for the chart type.",
+  invalid_display_mode:"Choose Always on or Upright only for the standby display.",
+  invalid_shake_to_wake:"Check the Shake to wake setting.",
+  invalid_time_zone:"Choose a supported time zone.",
+  invalid_ssid:"The Wi-Fi name must fit in 32 UTF-8 bytes.",
+  invalid_wifi_password:"Check the Wi-Fi password. It must fit in 64 UTF-8 bytes.",
+  invalid_provider_key:"Check the data-provider keys.",
+  quote_budget_exceeded:"Reduce the number of instruments that use Twelve Data on this watchlist.",
+  invalid_qa_step:"This QA action is unknown to the watch.",
+  invalid_test:"This device test is unknown to the watch.",
+  test_busy:"The watch is busy. Wait for the current test or alert to finish.",
+  test_unavailable:"This test is unavailable on the watch."
+};
+
 function requireOk(reply) {
   if (reply?.ok === true) return reply;
-  const errors = {
-    invalid_setup_key:"Check the setup code shown on the watch.",
-    ap_only:"Join the setup Wi-Fi shown on the watch.",
-    request_too_large:"The settings exceed the watch’s request limit.",
-    storage_failed:"The watch could not save its settings.",
-    watchlist_size:"The watchlist must contain 1 to 12 instruments.",
-    unverified_venue:"Check the venue for each instrument.",
-    duplicate_listing:"Remove any duplicate symbol and venue combinations.",
-    invalid_palette:"Choose colors that meet the watch’s contrast requirement.",
-    invalid_provider_key:"Check the data-provider keys.",
-    quote_budget_exceeded:"Reduce the number of instruments that use Twelve Data on this watchlist.",
-    invalid_test:"This device test is unknown to the watch.",
-    test_busy:"The watch is busy. Wait for the current test or alert to finish.",
-    test_unavailable:"This test is unavailable on the watch."
-  };
-  throw new Error(Object.hasOwn(errors, reply?.error) ? errors[reply.error] : "The watch rejected the request.");
+  throw new Error(Object.hasOwn(setupErrors, reply?.error) ? setupErrors[reply.error] : "The watch rejected the request.");
 }
 
 class SerialLink {
@@ -1044,7 +1187,7 @@ class APLink {
     const address = "/api/" + routes[cmd];
     const headers = {"X-Setup-Token":this.token};
     if (body) headers["Content-Type"] = "application/json";
-    let response;
+    let response, reply;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
     try {
@@ -1053,13 +1196,16 @@ class APLink {
         body:body ? JSON.stringify(body) : undefined,
         signal:controller.signal
       });
+      reply = await response.json().catch(() => null);
     } catch {
       throw new Error("The watch could not be reached. Check that you are still on its setup Wi-Fi.");
     } finally {
       clearTimeout(timeout);
     }
     if (response.status === 401 || response.status === 403) {
-      const message = "Check the setup code shown on the watch and reconnect to setup Wi-Fi.";
+      const code = reply?.error;
+      const message = code === "invalid_setup_key" || code === "ap_only" ? setupErrors[code] :
+        "Check the setup code shown on the watch and reconnect to setup Wi-Fi.";
       if (activeLink === this) {
         activeLink = null;
         clearDiagnostics();
@@ -1071,7 +1217,6 @@ class APLink {
       }
       throw new Error(message);
     }
-    const reply = await response.json().catch(() => null);
     if (!reply) throw new Error("The watch returned an unreadable response.");
     return requireOk(reply);
   }
@@ -1189,9 +1334,18 @@ byId("import").addEventListener("input", () => { byId("review-panel").hidden = t
 byId("print").addEventListener("click", () => window.print());
 byId("refresh-device").addEventListener("click", refreshDiagnostics);
 byId("chart-style").addEventListener("change", drawPreviews);
+byId("chart-style-toggle").addEventListener("click", () => {
+  byId("chart-style").value = byId("chart-style").value === "candles" ? "line" : "candles";
+  byId("chart-style").dispatchEvent(new Event("change", {bubbles:true}));
+});
+byId("replay-preview").addEventListener("click", event => {
+  replayPreview = !replayPreview;
+  event.currentTarget.setAttribute("aria-pressed", String(replayPreview));
+  drawPreviews();
+});
 byId("auto-time-zone").addEventListener("change", updateZoneChoice);
 byId("range").addEventListener("change", () => { previewRange = byId("range").value; drawPreviews(); });
-for (const id of ["palette", "up-color", "down-color", "venue", "absolute", "sparklines"]) {
+for (const id of ["palette", "up-color", "down-color", "venue", "absolute", "sparklines", "time-zone"]) {
   byId(id).addEventListener("input", drawPreviews);
 }
 for (const {id} of secrets) {
@@ -1200,6 +1354,10 @@ for (const {id} of secrets) {
 
 drawSettingsList();
 syncConnectionControls();
+setInterval(() => {
+  byId("ticker-as-of").textContent = "As-of " + localClock();
+  drawPreviews();
+}, 60_000);
 </script>
 </body>
 </html>

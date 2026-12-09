@@ -160,6 +160,10 @@ bool applySettings(JsonObjectConst patch, const Config& current, Config& output,
     if (!text(patch, "chartStyle", 8, next.chartStyle) ||
         (next.chartStyle != "line" && next.chartStyle != "candles"))
         return invalid("invalid_chart_style");
+    if (!text(patch, "displayMode", 7, next.displayMode) ||
+        (next.displayMode != "always" && next.displayMode != "upright"))
+        return invalid("invalid_display_mode");
+    if (!flag(patch, "shakeToWake", next.shakeToWake)) return invalid("invalid_shake_to_wake");
     if (!text(patch, "timeZone", 40, next.timeZone) || !validTimeZone(next.timeZone) ||
         !flag(patch, "autoTimeZone", next.autoTimeZone))
         return invalid("invalid_time_zone");
@@ -198,6 +202,8 @@ void encodeSettings(JsonObject target, const Config& config, bool includeSecrets
     target["defaultRange"] = rangeName(config.defaultRange);
     if (!includeSecrets) target["dailyChartOnly"] = kDailyChartOnly;
     target["chartStyle"] = config.chartStyle;
+    target["displayMode"] = config.displayMode;
+    target["shakeToWake"] = config.shakeToWake;
     target["timeZone"] = config.timeZone;
     target["autoTimeZone"] = config.autoTimeZone;
     target["palette"] = config.palette;

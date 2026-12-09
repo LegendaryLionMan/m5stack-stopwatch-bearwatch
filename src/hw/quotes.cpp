@@ -1,6 +1,7 @@
 #include "hw/quotes.h"
 #include "app/chart_mode.h"
 #include "hw/provider_time.h"
+#include "hw/twelve_quote.h"
 #include "provider_roots.h"
 
 #include <Arduino.h>
@@ -402,11 +403,12 @@ CandleSeries historyFor(WiFiClientSecure& tls, const Config& config, const Price
     if (source == Provider::Alpaca) return alpacaHistory(tls, config, job, now, throttled);
     const bool eod = source == Provider::Eod;
     const bool dailyOnly = feed(job.instrument, config) == FeedType::EndOfDay;
-    if (source == Provider::None || (dailyOnly && job.range == HistoryRange::Day)) return {};
+    if (source == Provider::None) return {};
     constexpr const char* intervals[] = {"5min", "30min", "1day", "1day"};
     constexpr int lookbacks[] = {3, 7, 93, 366};
     constexpr unsigned limits[] = {295, 340, 98, 370};
-    const unsigned slot = static_cast<unsigned>(job.range);
+    const unsigned slot = static_cast<unsigned>(dailyOnly && job.range == HistoryRange::Day
+                                                ? HistoryRange::Week : job.range);
     if (slot > 3) return {};
     char start[19];
     const auto date = static_cast<time_t>(now - static_cast<Timestamp>(lookbacks[slot]) * 86400);
@@ -437,7 +439,7 @@ CandleSeries historyFor(WiFiClientSecure& tls, const Config& config, const Price
         if (candles.size() == 370) break;
         const Timestamp timestamp = fromUtc(item[eod ? "date" : "datetime"].as<const char*>());
         if (timestamp <= 0) continue;
-        if (job.range == HistoryRange::Day) {
+        if (!dailyOnly && job.range == HistoryRange::Day) {
             if (job.instrument.type == AssetType::Crypto) {
                 if (timestamp < now - 86400 || timestamp > now) continue;
             } else if (marketSessionId(job.instrument, timestamp) != historySession) {
@@ -454,7 +456,7 @@ CandleSeries historyFor(WiFiClientSecure& tls, const Config& config, const Price
 }
 
 std::optional<Quote> fetchQuote(WiFiClientSecure& tls, const Config& config, const PriceJob& job,
-                                bool& throttled) {
+                                 bool& throttled, CandleSeries& dailyHistory) {
     const auto source = provider(job.instrument, config);
     const auto freshness = feed(job.instrument, config);
     if (source == Provider::None) return {};
@@ -463,7 +465,7 @@ std::optional<Quote> fetchQuote(WiFiClientSecure& tls, const Config& config, con
     if (source == Provider::Eod) {
         auto historyJob = job;
         historyJob.range = HistoryRange::Week;
-        const auto data = historyFor(tls, config, historyJob, time(nullptr), throttled);
+        auto data = historyFor(tls, config, historyJob, time(nullptr), throttled);
         if (data.empty()) return {};
         const auto& current = data.back();
         Quote quote;
@@ -476,6 +478,7 @@ std::optional<Quote> fetchQuote(WiFiClientSecure& tls, const Config& config, con
             quote.dailyChangePercent = (quote.price / quote.previousClose - 1) * 100;
             quote.hasDailyChange = true;
         }
+        dailyHistory = std::move(data);
         return quote;
     }
     const std::string url = "https://api.twelvedata.com/quote?" + twIdentity(job.instrument) +
@@ -483,28 +486,66 @@ std::optional<Quote> fetchQuote(WiFiClientSecure& tls, const Config& config, con
                             "&prepost=false&timezone=UTC&apikey=" + config.twelveData;
     JsonDocument filter;
     for (const char* field : {"symbol", "mic_code", "currency", "close", "timestamp",
-                              "is_market_open", "previous_close", "status", "datetime"})
+                              "is_market_open", "previous_close", "status"})
         filter[field] = true;
     JsonDocument doc;
     if (!getJson(tls, url, doc, filter, throttled) || !twVerified(doc.as<JsonObjectConst>(), job.instrument)) return {};
-    Quote quote;
-    quote.price = number(doc["close"]);
-    quote.timestamp = doc["timestamp"].as<Timestamp>();
-    if (freshness != FeedType::EndOfDay && quote.timestamp > 0) quote.timestamp += 60;
+    const auto open = doc["is_market_open"];
+    const auto marketOpen = open.is<bool>() ? std::optional<bool>{open.as<bool>()} : std::nullopt;
     const auto now = static_cast<Timestamp>(time(nullptr));
-    if (!std::isfinite(quote.price) || quote.price <= 0 || quote.timestamp <= 0 || quote.timestamp > now) return {};
-    if (job.instrument.type == AssetType::Crypto) quote.session = SessionState::AlwaysOpen;
-    else if (doc["is_market_open"].is<bool>()) {
-        quote.session = doc["is_market_open"].as<bool>() ? marketSession(job.instrument, now) : SessionState::Closed;
-    }
-    quote.sessionId = marketSessionId(job.instrument, quote.timestamp);
-    if (freshness == FeedType::EndOfDay && number(doc["previous_close"]) > 0) {
-        quote.previousClose = number(doc["previous_close"]);
-        quote.hasPreviousClose = true;
-        quote.dailyChangePercent = (quote.price / quote.previousClose - 1) * 100;
-        quote.hasDailyChange = true;
+    auto quote = twelveQuote(job.instrument, number(doc["close"]), doc["timestamp"].as<Timestamp>(),
+                            marketOpen, now);
+    if (quote && freshness == FeedType::EndOfDay) {
+        quote->previousClose = number(doc["previous_close"]);
+        quote->hasPreviousClose = std::isfinite(quote->previousClose) && quote->previousClose > 0;
     }
     return quote;
+}
+
+void loadTwelveReferences(WiFiClientSecure& tls, const Request& request, Result& result,
+                          uint32_t burstStarted) {
+    struct DailyReference {
+        std::string identity;
+        Timestamp day = 0;
+        Timestamp retryAfter = 0;
+        double close = 0;
+    };
+    static std::array<DailyReference, kAssetCount> cache;
+    bool requested = false;
+    const auto now = static_cast<Timestamp>(time(nullptr));
+    for (std::size_t i = 0; i < result.prices.size(); ++i) {
+        const auto& job = request.prices[i];
+        auto& quote = result.prices[i].quote;
+        if (!quote || quote->hasPreviousClose || provider(job.instrument, request.config) != Provider::Twelve ||
+            feed(job.instrument, request.config) == FeedType::EndOfDay) continue;
+
+        const auto day = previousCloseDay(job.instrument, quote->timestamp);
+        if (day <= 0) continue;
+        const auto identity = job.instrument.identity + ":" + job.instrument.currency;
+        auto& reference = cache[static_cast<std::size_t>(job.slot)];
+        if (reference.day != day || reference.identity != identity) reference = {identity, day};
+        if (!reference.close && !requested && now >= reference.retryAfter &&
+            millis() - burstStarted + kRequestTimeoutMs < kBurstBudgetMs) {
+            requested = true;
+            reference.retryAfter = now + kAlarmCooldown;
+            const auto url = "https://api.twelvedata.com/time_series?" + twIdentity(job.instrument) +
+                             "&interval=1day&outputsize=2&timezone=UTC&prepost=false&adjust=none&apikey=" +
+                             request.config.twelveData;
+            bool referenceThrottled = false;
+            JsonDocument doc;
+            if (getJson(tls, url, doc, historyFilter(false), referenceThrottled) &&
+                twVerified(doc["meta"].as<JsonObjectConst>(), job.instrument)) {
+                for (JsonObjectConst bar : doc["values"].as<JsonArrayConst>()) {
+                    if (fromUtc(bar["datetime"].as<const char*>()) != day) continue;
+                    const auto close = number(bar["close"]);
+                    if (std::isfinite(close) && close > 0) reference.close = close;
+                    break;
+                }
+            }
+        }
+        quote->previousClose = reference.close;
+        quote->hasPreviousClose = reference.close > 0;
+    }
 }
 
 void task(void* raw) {
@@ -538,10 +579,13 @@ void task(void* raw) {
         if (request->historyFirst) loadHistory();
         for (const auto& item : request->prices) {
             const bool exhausted = result->throttled || millis() - connectAt >= kBurstBudgetMs;
-            auto quote = exhausted ? std::optional<Quote>{} : fetchQuote(tls, request->config, item, result->throttled);
-            result->prices.push_back({item.slot, static_cast<Timestamp>(time(nullptr)), quote});
+            CandleSeries dailyHistory;
+            auto quote = exhausted ? std::optional<Quote>{} :
+                fetchQuote(tls, request->config, item, result->throttled, dailyHistory);
+            result->prices.push_back({item.slot, static_cast<Timestamp>(time(nullptr)), quote, std::move(dailyHistory)});
         }
         if (!request->historyFirst) loadHistory();
+        if (kDailyChartOnly && !result->throttled) loadTwelveReferences(tls, *request, *result, connectAt);
     }
     WiFi.disconnect(false, false);
     WiFi.mode(WIFI_OFF);
@@ -588,6 +632,7 @@ bool rosterWithinBudget(const Config& config) {
         ++concurrent;
         credits += item.venue == "AGG" ? 288 : item.venue == "XFRA" ? 168 :
                    item.venue == "INDEXDB" ? 103 : 79;
+        if (kDailyChartOnly) ++credits;
     }
     constexpr unsigned dailyLimit = BEAR_TWELVE_PER_DAY;
     constexpr unsigned minuteLimit = BEAR_TWELVE_PER_MINUTE;

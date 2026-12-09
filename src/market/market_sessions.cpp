@@ -217,6 +217,15 @@ Timestamp latestMarketSessionId(const Instrument& asset, Timestamp now) {
     return 0;
 }
 
+Timestamp previousCloseDay(const Instrument& asset, Timestamp quoteTime) {
+    const Timestamp quoteDay = quoteTime - quoteTime % kDay;
+    if (asset.type == AssetType::Crypto) return quoteDay - kDay;
+
+    // Supported equity venues have a previous trading session on an earlier UTC date.
+    const Timestamp previousSession = latestMarketSessionId(asset, quoteDay - 1);
+    return previousSession - previousSession % kDay;
+}
+
 bool eligibleForPolling(const Instrument& asset, Timestamp now) {
     return now > 0 && !asset.ticker.empty() && marketSession(asset, now) != SessionState::Closed;
 }

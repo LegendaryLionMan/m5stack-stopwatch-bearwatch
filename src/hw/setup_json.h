@@ -1,7 +1,6 @@
 #pragma once
 
 #include <ArduinoJson.h>
-#include <cstring>
 #include <string_view>
 
 namespace bear::device {
@@ -14,23 +13,32 @@ public:
         if (remaining_.empty()) return -1;
         const auto next = static_cast<unsigned char>(remaining_.front());
         remaining_.remove_prefix(1);
+        if (inString_) {
+            if (next < ' ') valid_ = false;
+            if (escaped_) escaped_ = false;
+            else if (next == '\\') escaped_ = true;
+            else if (next == '"') inString_ = false;
+        } else if (next == '"') {
+            inString_ = true;
+        }
         return next;
     }
 
     size_t readBytes(char* buffer, size_t length) {
         if (length > remaining_.size()) length = remaining_.size();
-        if (length == 0) return 0;
-        std::memcpy(buffer, remaining_.data(), length);
-        remaining_.remove_prefix(length);
+        for (size_t i = 0; i < length; ++i) buffer[i] = static_cast<char>(read());
         return length;
     }
 
     bool onlyTrailingWhitespace() const {
-        return remaining_.find_first_not_of(" \t\r\n") == std::string_view::npos;
+        return valid_ && remaining_.find_first_not_of(" \t\r\n") == std::string_view::npos;
     }
 
 private:
     std::string_view remaining_;
+    bool inString_ = false;
+    bool escaped_ = false;
+    bool valid_ = true;
 };
 }  // namespace setup_detail
 

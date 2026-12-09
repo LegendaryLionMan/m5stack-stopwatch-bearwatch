@@ -36,7 +36,9 @@ double priceAt(AssetId id, Timestamp time) {
     const double units = 1 + 0.095 * std::sin(wave(261 * kDay) + phase) +
                          0.034 * std::sin(wave(41 * kDay) + phase * 2) +
                          0.014 * std::sin(wave(121 * kHour) + phase) +
-                         0.006 * std::sin(wave(19 * kHour) + phase);
+                         0.006 * std::sin(wave(19 * kHour) + phase) +
+                         0.0019 * std::sin(wave(47 * kMinute) + phase) +
+                         0.0008 * std::sin(wave(17 * kMinute) + phase * 2);
     return kReferencePrices[offset] * units;
 }
 

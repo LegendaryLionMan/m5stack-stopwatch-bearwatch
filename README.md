@@ -19,11 +19,11 @@ Bear Watch is a standalone ESP32 watch app with Chart, Ticker, and a wrist-raise
 | Left | Toggle Chart and Ticker |
 | Right on Chart | Next instrument, keeping the selected range |
 | Hold Right for 1.5 seconds | Open or close setup Wi-Fi |
-| Range chip / drag on Chart | Change time range / inspect a sample |
+| Drag on Chart | Inspect a price and time |
 | Swipe up or down / tap in Ticker | Scroll one row / open its Chart |
 | Either button during an alarm | Silence and keep the replay visible |
 
-The startup logo stays up while the watch fetches the opening chart and configured ticker quotes. The current build keeps one 1D chart and quote-only Ticker rows. Longer ranges and ticker sparklines are available in the code with the daily-only build switch disabled. Startup waits up to 32 seconds, then shows whatever data is available with its connection status.
+The startup logo stays up while the watch fetches the opening chart and configured ticker quotes. Chart shows one day with a full-width plot, session maximum and minimum, and the local clock beside the last quote time. Tap the chart-style icon to switch between line and candlesticks. Ticker shows quote-only rows. Longer ranges and ticker sparklines are available with the daily-only build switch disabled. Startup waits up to 32 seconds, then shows whatever data is available with its connection status.
 
 ## Run the simulator
 

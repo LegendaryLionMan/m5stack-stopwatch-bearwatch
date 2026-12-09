@@ -14,6 +14,8 @@
 | Buttons and touch | Physical Left/Right, short versus hold, range tap, chart drag, and ticker scroll/tap match the guide. |
 | Acknowledgment | Rise feels like two short pulses, drop like one long pulse. Either button silences, including optional tone, and retains Replay. |
 | Wrist raise | At least 19 of 20 intentional movements wake within 500 ms, starting from both screens. Record incidental wakes during desk handling and walking. |
+| Standby display | Let the watch idle on a table and then hold it upright. Always on stays dim in either position. Upright only darkens when flat and returns to dim after a steady upright pose. Near the angle boundary, small motion should leave the brightness steady. |
+| Shake to wake | With shake enabled and the watch in standby, two quick deliberate impulses wake the display without changing the view. One bump and repeated motion during cooldown do not count as separate wakes. Repeat with shake disabled and check that buttons and wrist raise still work. |
 | Connectivity | Confirm Wi-Fi loss, offline badge, no stale alarm, five-minute polling recovery, and no old alert on reconnect. |
 | Battery | Unplug for up to 24 hours or until depletion with periodic glances. Record actual runtime, polling intervals, age, missed polls, and false wakes. |
 
@@ -94,3 +96,31 @@ The simulator passed 27 checks in daily-only mode and 30 with the range switch r
 On production hardware, the daily-only image reopened Chart in 16.530 seconds with the selected 1D history and both live crypto quotes ready. It reported zero visible sparklines and preserved Wi-Fi and the saved preferences. Production continued to reject the QA commands. The live QA profile captured the actual 468 × 468 startup frame sent to the AMOLED driver over USB.
 
 The live QA device reopened its saved Ticker in 12.043 seconds with the selected ETH 1D chart and both quotes ready. The market worker reported only 1D chart history. USB navigation opened Chart, and the captures showed the startup mark, quote-only Ticker, and the live ETH 1D plot with signed changes. After restoring production, the watch opened in 12.035 seconds with the chart and both quotes ready. The original Wi-Fi, settings and starting view were verified. All three ESP32 variants built successfully.
+
+## 9 December 2026 bug-fix retest
+
+On the C152 over COM3, `tools/bench_hw.py --port COM3 --rounds 3` passed USB framing and credential masking, configuration and resume persistence through restart, logical navigation and alarm acknowledgment, setup hotspot start and stop, display dimming, and simulated wake. The original USB receive ring dropped the first good command after an oversized write. With the larger ring, the watch rejected the oversized frame and answered both following commands without retries.
+
+The 1D chart timing medians from three rounds per mode were 2.148 ms mean draw time without the cache and 2.090 ms with it. Both modes reported a 4.259 ms mean panel flush and at least 30 draws per round. This benchmark used the fixture signals and physical display.
+
+The live QA firmware booted into the saved ETH/USD Chart with a loaded 1D series, two Coinbase quotes, and no sparklines. A 468 × 468 capture from the display driver showed the loaded chart, signed change, local time axis, and plotted high and low labels.
+
+With an Alpaca stock-only watchlist, the live QA build loaded the AAPL 1D chart and both stock quotes in 12.019 seconds across a reboot. Raw display captures showed the AAPL and IBM 1D charts and the two Ticker rows. All used the prior U.S. regular session, with the quotes labeled **Closed**. The first setup-exit trial stayed offline with cached quotes. The revised live QA build recovered the Wi-Fi link in 1.77 seconds and kept both cached quote timestamps. The worker reported zero quote requests and no history request. The temporary stock-only QA setup was then restored.
+
+Production was flashed and verified to reject QA commands. The saved Alpaca credentials survived a hardware reset and remained redacted. The saved Chart opened with history and four quotes from Coinbase and Alpaca in 16.506 seconds. During USB-powered monitoring, the next production poll was observed after 316.30 seconds. Its newest provider timestamp advanced by 313 seconds and was 11.57 seconds old on receipt.
+
+### Circular face and final production image
+
+With the revised layout, the C152 QA suite passed again. Three rounds per cache mode produced a median mean chart draw time of 3.513 ms without caching and 3.463 ms with caching. Each round recorded at least 30 draws. The final live layout opened the saved ETH/USD chart in 17.049 seconds with two Coinbase quotes. Both the line and candlestick frames were captured from the display driver, inspected at 468 × 468, and checked for transparent corners. The embedded companion passed Chromium without any separate image requests.
+
+The final production firmware opened its saved Chart in 17.177 seconds with 1D history, four Coinbase and Alpaca quotes, and zero visible sparklines. Alpaca settings persisted and remained masked. The final firmware rejected QA commands. Direct Chromium USB, setup on a separate real Wi-Fi client, EODHD and Twelve Data on the watch, actual vibration feel, repeated worn wrist raises, and unplugged endurance remain open.
+
+### Standby display and shake-to-wake
+
+`python tools/project.py verify` passed the native and Chromium checks and all three ESP32 builds. The native motion fixture covered both brightness policies, steady orientation and hysteresis, missing or noisy samples, the two-impulse shake requirement, cooldown, and settings validation and persistence. The generated production companion passed its embedded Chromium test.
+
+Flashed production on the C152 over COM3 and set `displayMode` to `upright` and `shakeToWake` to `true`. Both values survived a hardware restart. The watch reported a flat orientation, brightness 0 in standby, and seven quotes loaded after reboot. Upright dimming, an intentional physical shake wake, and battery endurance still need a hands-on run.
+
+### Single-session end-of-day charts
+
+The market-model regression verified that the Day cache retains exactly the latest valid open, high, low and close for DAX, ABEC and AMZ. Native checks, ten screenshot comparisons, Chromium, and all three ESP32 builds passed. On the C152, a production reboot using a temporary DAX-only watchlist opened its 9 December 2026 EODHD session bar and quote in 8.573 seconds. The original watchlist was restored and all seven quotes loaded again.

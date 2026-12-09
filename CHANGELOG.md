@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Add Always on and Upright only standby display modes, plus optional shake-to-wake.
+- Fit the chart to the circular display with an edge-to-edge plot, Max and Min in the header, and the clock beside the quote time. Export circular PNG captures.
+- Load the latest completed session as a single end-of-day bar for DAX and the supported Frankfurt listings.
+- Preserve unreadable settings before an explicit recovery save, reject malformed USB frames, and reconnect after setup Wi-Fi even when all markets are closed.
+- Use fresh screenshot captures and pixel comparisons, and test the embedded setup companion.
+
 - Recover from rejected setup Wi-Fi sessions by clearing device diagnostics and offering reconnection with the current setup code.
 - Validate the full JSON request on setup Wi-Fi and USB before dispatching it.
 

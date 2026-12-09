@@ -2,7 +2,7 @@
   "name": "Bear Watch",
   "kind": "project",
   "stage": "03",
-  "focus": "Verify browser-to-watch setup and key rotation, wrist raise, battery endurance, and configured market feeds on the C152.",
+  "focus": "Verify direct Chromium USB and hotspot setup, EODHD and Twelve Data on the C152, and hands-on controls, haptics, wrist raise, and battery endurance.",
   "template_revision": "10b3d2389829b0e2681ac37a5b864d1e43fa57af",
   "quick_reference": "companion/quick-reference.html",
   "verification": [

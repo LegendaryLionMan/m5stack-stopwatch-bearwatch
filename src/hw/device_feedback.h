@@ -17,6 +17,8 @@ struct ImuSnapshot {
   uint32_t step_count = 0;
   bool tilt_wake_triggered = false;
   bool shake_triggered = false;
+  bool orientation_known = false;
+  bool upright = false;
 };
 
 bool begin_feedback(const FeedbackSettings& settings);

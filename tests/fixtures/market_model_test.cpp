@@ -1,4 +1,5 @@
 #include "hw/provider_time.h"
+#include "hw/twelve_quote.h"
 #include "market/fixtures.h"
 
 #include <algorithm>
@@ -156,6 +157,27 @@ void dailyCloseFallback() {
     assert(model.history(kBitcoin, HistoryRange::Year).back().time == today);
 }
 
+void alarmQuoteCorrections() {
+    MarketModel model;
+    assert(!poll(model, kBitcoin, 100, kOpen));
+    assert(!poll(model, kBitcoin, 102, kOpen + 300));
+
+    model.beginCycle(kOpen + 301);
+    assert(model.acceptQuote(kBitcoin, sample(105, kOpen + 300), kOpen + 301));
+    assert(model.acceptQuote(kBitcoin, sample(102, kOpen + 300), kOpen + 301));
+    assert(!model.finishCycle());
+
+    model.beginCycle(kOpen + 302);
+    assert(model.acceptQuote(kBitcoin, sample(105, kOpen + 300), kOpen + 302));
+    assert(model.acceptQuote(kBitcoin, sample(105, kOpen + 300), kOpen + 302));
+    const auto alarm = model.finishCycle();
+    assert(alarm && alarm->fromPrice == 100 && alarm->toPrice == 105);
+    assert(alarm->fromTime == kOpen && alarm->toTime == kOpen + 300);
+
+    assert(!poll(model, kBitcoin, 110, kOpen + 303, 3));
+    assert(!poll(model, kBitcoin, 115, kOpen + 600));
+}
+
 void alarmFreshnessAndSessionBreaks() {
     MarketModel freshness;
     assert(!poll(freshness, kBitcoin, 100, kOpen, 300));
@@ -170,6 +192,19 @@ void alarmFreshnessAndSessionBreaks() {
     assert(!poll(resets, kBitcoin, 100, kOpen + 600));
     assert(!poll(resets, kBitcoin, 114, kOpen + 900, 0, 2));
     assert(!poll(resets, kBitcoin, 80, kOpen + 1500, 0, 2));
+
+    MarketModel closed;
+    constexpr auto stock = AssetId::Aapl;
+    closed.beginCycle(kOpen);
+    assert(closed.acceptQuote(stock, {100, 0, kOpen, SessionState::Open}, kOpen));
+    assert(!closed.finishCycle());
+    closed.beginCycle(kOpen + 300);
+    assert(closed.acceptQuote(stock, {110, 0, kOpen + 300, SessionState::Closed}, kOpen + 300));
+    assert(closed.quoteState(stock, kOpen + 300) == QuoteState::Closed);
+    assert(!closed.finishCycle());
+    closed.beginCycle(kOpen + 600);
+    assert(closed.acceptQuote(stock, {120, 0, kOpen + 600, SessionState::Open}, kOpen + 600));
+    assert(!closed.finishCycle());
 
     MarketModel decimals;
     decimals.setAlarmSettings({.1, 15, true});
@@ -202,6 +237,19 @@ void coinbaseTradeTime() {
     }
 }
 
+void twelveBarTime() {
+    const auto& stock = instrument(AssetId::Aapl);
+    constexpr Timestamp close = 1796245200;  // Dec 2, 21:00 UTC.
+    const auto current = device::twelveQuote(stock, 100, close - 60, true, close - 55);
+    assert(current && current->timestamp == close - 60);
+    assert(current->session == SessionState::Open);
+    assert(current->sessionId == marketSessionId(stock, close - 1));
+    const auto finalBar = device::twelveQuote(stock, 100, close - 60, false, close);
+    assert(finalBar && finalBar->timestamp == current->timestamp);
+    assert(finalBar->sessionId == current->sessionId && finalBar->session == SessionState::Closed);
+    assert(!device::twelveQuote(stock, 100, kOpen, true, kOpen - 1));
+}
+
 void liveDisplayOnly() {
     MarketModel model;
     auto asset = model.instrument(kBitcoin);
@@ -220,6 +268,25 @@ void liveDisplayOnly() {
     model.setInstrument(kBitcoin, asset);
     assert(!model.state(kBitcoin).quote);
     assert(model.history(kBitcoin, HistoryRange::Day).empty());
+}
+
+void endOfDaySessionSummary() {
+    MarketModel model;
+    const CandleSeries days{{kOpen, 101, 114, 99, 111},
+                            {kOpen - 86400, 95, 105, 92, 100},
+                            {kOpen + 86400, 111, 115, 109, 112}};
+    for (const auto id : {AssetId::Dax, AssetId::Abec, AssetId::Amz}) {
+        auto asset = model.instrument(id);
+        asset.feed = FeedType::EndOfDay;
+        model.setInstrument(id, asset);
+        assert(model.setHistory(id, HistoryRange::Day, days, kOpen + 1));
+        const auto& current = model.history(id, HistoryRange::Day);
+        assert(current.size() == 1 && current.front().time == kOpen);
+        assert(current.front().open == 101 && current.front().high == 114 &&
+               current.front().low == 99 && current.front().close == 111);
+        assert(model.setHistory(id, HistoryRange::Week, days, kOpen + 1));
+        assert(model.history(id, HistoryRange::Week).size() == 2);
+    }
 }
 
 void fixtureCoverage() {
@@ -245,9 +312,12 @@ int main() {
     quoteAndHistoryCache();
     alarmExtremesAndCooldown();
     dailyCloseFallback();
+    alarmQuoteCorrections();
     alarmFreshnessAndSessionBreaks();
     coinbaseTradeTime();
+    twelveBarTime();
     liveDisplayOnly();
+    endOfDaySessionSummary();
     fixtureCoverage();
     std::puts("Market model tests passed");
 }

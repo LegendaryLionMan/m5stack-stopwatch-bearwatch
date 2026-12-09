@@ -18,7 +18,7 @@ Use the port reported by PlatformIO. The QA build exposes a serial exercise for 
 The separate `m5stack-stopwatch-live-qa` build uses real market feeds and an isolated settings and resume namespace. It accepts test navigation over USB and can save the pixels sent to the panel.
 
 ```powershell
-python tools/bench_hw.py --port COM3 --screenshot watch-frame.png
+python tools/bench_hw.py --port COM3 --screenshot .qa/watch-frame.png
 ```
 
 The capture shows the rendered frame that the display driver received. Physical brightness and panel appearance still require looking at the watch. Restore the production image after live QA.
