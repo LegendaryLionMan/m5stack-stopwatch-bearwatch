@@ -1,7 +1,7 @@
 # Changelog
 
 ## [Unreleased]
-- Upgrade managed boilerplate tools, host tests, skills, and `.githooks/pre-push` to [`v1.5.0`](https://github.com/LegendaryLionMan/legendarylionman-m5stack-stopwatch-boilerplate/releases/tag/v1.5.0) (automatic online `origin/main`, boilerplate release, and `in-work` checks in `project.py status`/`doctor`, pre-push stale-branch guard, and `security_audit.py` CodeQL fix).
+- Upgrade managed boilerplate tools, host tests, skills, and `.githooks/pre-push` to [`v1.6.0`](https://github.com/LegendaryLionMan/legendarylionman-m5stack-stopwatch-boilerplate/releases/tag/v1.6.0), adopt portable `tools/lvgl_sdl_flags.py` + cross-platform SDL2 `verify.yml` / `tools/qa_native.ps1`, add `.github/workflows/release.yml`, remove duplicate `project-layout.yml`, add README `for-the-badge` shields, and enable GitHub CodeQL + missing `m5stack-stopwatch` topic.
 
 ## [v1.0.1]
 - Add Always on and Upright only standby display modes, plus optional shake-to-wake.
