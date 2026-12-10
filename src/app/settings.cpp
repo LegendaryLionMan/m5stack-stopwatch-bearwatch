@@ -207,10 +207,10 @@ void encodeSettings(JsonObject target, const Config& config, bool includeSecrets
     target["timeZone"] = config.timeZone;
     target["autoTimeZone"] = config.autoTimeZone;
     target["palette"] = config.palette;
-    char hex[8];
-    std::snprintf(hex, sizeof(hex), "#%06lX", static_cast<unsigned long>(config.upColor));
+    char hex[10];
+    std::snprintf(hex, sizeof(hex), "#%06lX", static_cast<unsigned long>(config.upColor) & 0xFFFFFFUL);
     target["upColor"] = std::string(hex);
-    std::snprintf(hex, sizeof(hex), "#%06lX", static_cast<unsigned long>(config.downColor));
+    std::snprintf(hex, sizeof(hex), "#%06lX", static_cast<unsigned long>(config.downColor) & 0xFFFFFFUL);
     target["downColor"] = std::string(hex);
     auto fields = target["fields"].to<JsonObject>();
     fields["absoluteChange"] = config.absoluteChange;
