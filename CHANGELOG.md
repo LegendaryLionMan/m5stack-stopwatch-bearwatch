@@ -1,5 +1,8 @@
 # Changelog
 
+## [Unreleased]
+- Upgrade managed boilerplate tools, host tests, skills, and `.githooks/pre-push` to [`v1.5.0`](https://github.com/LegendaryLionMan/legendarylionman-m5stack-stopwatch-boilerplate/releases/tag/v1.5.0) (automatic online `origin/main`, boilerplate release, and `in-work` checks in `project.py status`/`doctor`, pre-push stale-branch guard, and `security_audit.py` CodeQL fix).
+
 ## [v1.0.1]
 - Add Always on and Upright only standby display modes, plus optional shake-to-wake.
 - Fit the chart to the circular display with an edge-to-edge plot, Max and Min in the header, and the clock beside the quote time. Export circular PNG captures.
