@@ -6,6 +6,15 @@
 
 **Market moves at a glance · M5Stack StopWatch**
 
+<p>
+  <a href="https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/releases/tag/v1.0.1"><img src="https://img.shields.io/badge/release-v1.0.1-f0c53c?style=for-the-badge" alt="Release v1.0.1"></a>
+  <a href="https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/actions/workflows/verify.yml"><img src="https://img.shields.io/github/actions/workflow/status/LegendaryLionMan/m5stack-stopwatch-bearwatch/verify.yml?branch=main&label=CI%20verify&style=for-the-badge" alt="CI Verify Status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-38bdf8?style=for-the-badge" alt="MIT License"></a>
+  <img src="https://img.shields.io/badge/hardware-M5Stack%20StopWatch%20(ESP32--S3)-0f1b2e?style=for-the-badge" alt="M5Stack StopWatch ESP32-S3">
+  <img src="https://img.shields.io/badge/UI-LVGL%209.6%20%2B%20M5GFX-137f8e?style=for-the-badge" alt="LVGL 9.6 and M5GFX">
+  <img src="https://img.shields.io/badge/build-PlatformIO-4ade80?style=for-the-badge" alt="PlatformIO">
+</p>
+
 [Latest release](https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/releases/latest) · [Quick Reference and Setup](companion/quick-reference.html) · [Data sources](docs/DATA.md) · [Hardware](docs/HARDWARE.md)
 
 </div>
