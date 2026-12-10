@@ -1,0 +1,39 @@
+{
+  "eyebrow": "M5STACK STOPWATCH C152 · ESP32-S3 · MARKET WATCH",
+  "title_white": "BEAR",
+  "title_gold": "WATCH",
+  "subtitle": "Stock, Index & Crypto Dashboard for M5Stack StopWatch",
+  "description": "Live session charts, candlesticks, price movement alerts, 49 FPS AMOLED dial, and USB / hotspot Web Setup Hub.",
+  "pills": [
+    {
+      "label": "468×468 AMOLED",
+      "tone": "sky"
+    },
+    {
+      "label": "EODHD + Twelve Data",
+      "tone": "teal"
+    },
+    {
+      "label": "Session Charts & Alerts",
+      "tone": "mint"
+    },
+    {
+      "label": "v1.0.1 · MIT",
+      "tone": "gold"
+    }
+  ],
+  "version": "1.0.1",
+  "github": {
+    "description": "Bear Watch — stock, index and crypto dashboard for M5Stack StopWatch (ESP32-S3), with session charts, price alerts and a Web Setup Hub.",
+    "topics": [
+      "esp32-s3",
+      "lvgl",
+      "m5stack",
+      "m5stack-stopwatch",
+      "market-data",
+      "platformio",
+      "smartwatch"
+    ],
+    "homepage": "https://legendarylionman.github.io/m5stack-stopwatch-bearwatch/"
+  }
+}
