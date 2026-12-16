@@ -2,10 +2,20 @@
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-12-16
+
 ### Changed
 - Synced StopWatch boilerplate `v1.7.2`: added blocking release security gate (`tools/security_gate.py`, credentials + `.gitignore` verification, CycloneDX SBOM, SLSA build provenance), opt-in dependency health & update checks (`tools/deps_check.py`, `tools/deps-policy.json`, Dependabot), ESP32-S3 Flash/DRAM budget scorecard (`tools/firmware_budget.py`), `security-and-deps` skill parity, hardened `.gitignore`, and unified `auto-release.yml` on-merge automation.
 - Synced boilerplate `v1.7.1` (`04. Documentation/STACK-REFERENCE.md`, `lvgl.io/docs/open` & C152 full-stack docs/skills, `tools/bench_hw.py` `esptool v5` reset handling, `tools/check_owner_card.py` Playwright fallback, and `tools/build_pages_hub.py` + `pages.yml` ESP Web Tools hub).
 - Upgrade managed boilerplate tools, host tests, skills, and `.githooks/pre-push` to [`v1.6.0`](https://github.com/LegendaryLionMan/legendarylionman-m5stack-stopwatch-boilerplate/releases/tag/v1.6.0), adopt portable `tools/lvgl_sdl_flags.py` + cross-platform SDL2 `verify.yml` / `tools/qa_native.ps1`, add `.github/workflows/release.yml`, remove duplicate `project-layout.yml`, add README `for-the-badge` shields, and enable GitHub CodeQL + missing `m5stack-stopwatch` topic.
+
+### Pull requests
+- ci: deploy Owner Hub to GitHub Pages (#1)
+- chore: sync boilerplate v1.4.1 tooling, skills, multi-LLM lock & verify CI (#2)
+- chore(boilerplate): upgrade to v1.5.0 (bidirectional online freshness) (#4)
+- chore(boilerplate): upgrade to v1.6.0 (fleet hardening, pinned deps & SDL2 CI) (#5)
+- chore: sync boilerplate v1.7.1 full-stack docs, esptool v5 bench & ESP Web Tools hub (#6)
+- chore(security): sync StopWatch boilerplate v1.7.2 security gate & auto-release (#7)
 
 ## [v1.0.1] - 2026-12-09
 - Add Always on and Upright only standby display modes, plus optional shake-to-wake.
