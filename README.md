@@ -7,7 +7,7 @@
 **Market moves at a glance · M5Stack StopWatch**
 
 <p>
-  <a href="https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/releases/tag/v1.0.1"><img src="https://img.shields.io/badge/release-v1.0.1-f0c53c?style=for-the-badge" alt="Release v1.0.1"></a>
+  <a href="https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/releases/tag/v1.1.0"><img src="https://img.shields.io/badge/release-v1.1.0-f0c53c?style=for-the-badge" alt="Release v1.1.0"></a>
   <a href="https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/actions/workflows/verify.yml"><img src="https://img.shields.io/github/actions/workflow/status/LegendaryLionMan/m5stack-stopwatch-bearwatch/verify.yml?branch=main&label=CI%20verify&style=for-the-badge" alt="CI Verify Status"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-38bdf8?style=for-the-badge" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/hardware-M5Stack%20StopWatch%20(ESP32--S3)-0f1b2e?style=for-the-badge" alt="M5Stack StopWatch ESP32-S3">
@@ -101,7 +101,7 @@ The [test results](docs/TESTING.md) record simulator, browser, ESP32 build, and 
 
 ## Versioning & Releases
 
-The current release is **v1.0.1**. Releases use `vMAJOR.MINOR.PATCH` tags. See [GitHub Releases](https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/releases), the [changelog](CHANGELOG.md), and the [publication runbook](docs/RELEASE.md).
+The current release is **v1.1.0**. Releases use `vMAJOR.MINOR.PATCH` tags. See [GitHub Releases](https://github.com/LegendaryLionMan/m5stack-stopwatch-bearwatch/releases), the [changelog](CHANGELOG.md), and the [publication runbook](docs/RELEASE.md).
 
 ## License
 

@@ -18,11 +18,11 @@
       "tone": "mint"
     },
     {
-      "label": "v1.0.1 · MIT",
+      "label": "v1.1.0 · MIT",
       "tone": "gold"
     }
   ],
-  "version": "1.0.1",
+  "version": "1.1.0",
   "github": {
     "description": "Bear Watch — stock, index and crypto dashboard for M5Stack StopWatch (ESP32-S3), with session charts, price alerts and a Web Setup Hub.",
     "topics": [
