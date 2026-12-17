@@ -34,6 +34,8 @@ def main():
     output = ROOT / "docs/header-banner-trend.png"
     if not branding._render_with_playwright(page, output):
         branding._render_with_chromium_cli(page, output)
+    # Preserve the original URL used in family registries and the companion WebP.
+    (output.parent / "header-banner.png").write_bytes(output.read_bytes())
     with Image.open(output) as img:
         img.save(output.with_suffix(".webp"), quality=92, method=6)
 

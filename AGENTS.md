@@ -21,6 +21,6 @@ Start with `python tools/project.py status` and `python tools/project.py doctor`
 Use [stopwatch-screen-map](.agents/skills/stopwatch-screen-map/SKILL.md) and [stopwatch-visual-audit](.agents/skills/stopwatch-visual-audit/SKILL.md).
 Follow the configured paths in project-status.json. The release hook uses `tools/check_visuals.py --render-banner` for this app.
 
-**Warning.** Regeneration overwrites tracked assets. Use the six golden files listed in tools/screen-map.json. Copy their bytes into the matching QA files. Keep the trend PNG and WebP paired.
+**Warning.** Regeneration overwrites tracked assets. Use the six golden files listed in tools/screen-map.json. Copy their bytes into the matching QA files. Keep docs/header-banner.png identical to the linked trend PNG. Refresh the companion WebP together with both PNGs.
 
 Run `python tools/check_visuals.py` and `python tools/check_owner_card.py --responsive` before handoff. Keep the README guide and QRC generated from one source.
