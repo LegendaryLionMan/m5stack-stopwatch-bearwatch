@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Generate the numbered README and offline card from one dial capture. Check visual drift, printed output and accessible tap targets in CI.
+- Pair the trend PNG and WebP with the actual chart and six golden gallery views.
+
 ## [v1.1.1] - 2026-12-17
 
 ### Changed

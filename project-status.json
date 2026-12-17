@@ -48,7 +48,7 @@
     "synced_at": "2026-12-17"
   },
   "companion_index": null,
-  "header_banner": "docs/header-banner-trend.png",
+  "header_banner": "docs/header-banner.png",
   "extra_allowed_root_dirs": [
     "assets",
     "docs",
@@ -59,5 +59,5 @@
   "extra_allowed_root_files": [
     "VERSION"
   ],
-  "qa_gallery_mode": "none"
+  "qa_gallery_mode": "dials-only"
 }

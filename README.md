@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/header-banner-trend.png" alt="Bear Watch on the M5Stack StopWatch with the Chart screen">
+<img src="docs/header-banner.png" alt="Bear Watch on the M5Stack StopWatch with the Chart screen">
 
 # BEAR WATCH
 
@@ -21,9 +21,37 @@
 
 Bear Watch turns the M5Stack StopWatch into a Wi-Fi dashboard for stocks, the DAX index, and crypto. Its circular display uses fluorescent blue for gains and light red for losses, with a signed change in every palette.
 
+<!-- screen-map:start -->
 ## Screen Elements Map
 
-<img src="tests/golden/02-chart.png" alt="Chart" width="220"> <img src="tests/golden/04-ticker.png" alt="Ticker" width="220"> <img src="tests/golden/07-alert-replay.png" alt="Alert Replay" width="220">
+<p align="center">
+  <img src="04.%20Documentation/screen-elements-map.png" width="100%" alt="Bear Watch · Chart · sample prices with numbered features listed below">
+</p>
+
+<details>
+<summary>Read the numbered screen guide</summary>
+
+1. **Instrument** — The symbol identifies the selected listing. This example shows Apple.
+2. **Daily range** — Max and Min mark the session high and low.
+3. **Price history** — Drag across the line to inspect a price at a specific time.
+4. **Time axis** — Use the local time labels to place each point in the session.
+5. **Chart style** — Tap the chart icon to switch between line and candlestick views.
+6. **Latest price** — The most recent quote appears here. A dash means unavailable.
+7. **Daily change** — The sign shows the direction of the move since the previous close.
+8. **Quote time** — Compare the clock with the As of time to see how fresh the quote is.
+
+Press Left to change views. In Chart, press Right to advance to the next asset. The values shown here are simulator examples.
+
+</details>
+<!-- screen-map:end -->
+
+### Watch previews
+
+| Chart | Cursor | Ticker |
+| :---: | :---: | :---: |
+| <img src="qa_screenshots/01_chart.png" alt="Chart" width="210"> | <img src="qa_screenshots/02_cursor.png" alt="Cursor" width="210"> | <img src="qa_screenshots/03_ticker.png" alt="Ticker" width="210"> |
+| **Alert replay** | **Offline** | **Dim display** |
+| <img src="qa_screenshots/04_alert_replay.png" alt="Alert replay" width="210"> | <img src="qa_screenshots/05_offline.png" alt="Offline" width="210"> | <img src="qa_screenshots/06_dim.png" alt="Dim display" width="210"> |
 
 The Chart header shows the symbol, price, signed change, and session high and low. The plot spans the width of the circle. Time ticks sit below it, with the local clock and last quote time at the bottom. Ticker shows three instruments with prices and signed changes. Alert Replay marks the two samples that triggered a movement alarm. The [setup guide](companion/quick-reference.html) maps the screen elements in detail.
 
