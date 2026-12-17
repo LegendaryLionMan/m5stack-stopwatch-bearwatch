@@ -1,5 +1,9 @@
 # Bear Watch development guide
 
+Use [stopwatch-project-publisher](.agents/skills/stopwatch-project-publisher/SKILL.md) only for explicit post-release sharing requests.
+Follow the [publication guide](04.%20Documentation/PUBLICATION.md). Never activate sharing from a merge, tag or release event.
+Keep drafts local unless the owner requests a public artifact. Obtain separate approval for external submissions.
+
 - Keep the ESP32 and SDL entry points on the same market, application, and UI code. Put platform-specific code under `src/hw/`.
 - Preserve Casio’s StopWatch panel power sequence and display dimensions from M5Unified. Keep QIO/OPI configuration, RGB565 partial buffers, and the 80 MHz active polling floor. Keep the BMI270 running in dim standby.
 - Run station Wi-Fi and TLS outside the LVGL loop. Preserve verified timestamps, quote-age thresholds, and the rule that delayed, stale, closed, or offline quotes cannot trigger movement alerts.

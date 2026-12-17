@@ -1,0 +1,8 @@
+{
+  "title": "Bear Watch",
+  "summary": "A market dashboard for the M5Stack StopWatch C152 with charts, a ticker and price alerts. The screenshots use sample prices.",
+  "build": "How can a small wearable distinguish a fresh quote from an old one? Bear Watch pairs trend lines with quote times and market status.",
+  "ui": "The LVGL interface puts a time series, prices and freshness cues on one round screen. The chart supports line and candle views.",
+  "repository": "LegendaryLionMan/m5stack-stopwatch-bearwatch",
+  "listings": {}
+}

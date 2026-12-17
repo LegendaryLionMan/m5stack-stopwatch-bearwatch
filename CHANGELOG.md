@@ -1,6 +1,7 @@
 # Changelog
 
 ## [Unreleased]
+- Add optional, release-verified sharing drafts for GitHub, M5Burner, M5Ware, Hackaday and LVGL. Keep distribution manual.
 
 ## [v1.1.1] - 2026-12-17
 

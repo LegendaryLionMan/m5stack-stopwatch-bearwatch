@@ -106,3 +106,8 @@ The current release is **v1.1.1**. Releases use `vMAJOR.MINOR.PATCH` tags. See [
 ## License
 
 MIT. The [license](LICENSE) includes the notice for reused Casio StopWatch platform code.
+
+## Optional project sharing
+
+After the first public stable release, the owner can [prepare a review package](04.%20Documentation/PUBLICATION.md) for GitHub, M5Burner, M5Ware, Hackaday and LVGL.
+Each run is optional and covers one release. No community posts or firmware uploads happen automatically.
