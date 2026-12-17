@@ -1,5 +1,10 @@
 # Bear Watch requirements
 
+## PUB-001 · Optional sharing
+
+After the first public stable release, the owner may prepare one release for five destinations.
+Reject unpublished tags, private repositories, mismatched revisions and invalid firmware. Never cross-post automatically.
+
 Bear Watch runs on the 468 × 468 M5Stack StopWatch C152. Its core flow is to open a chart, glance at quotes in Ticker, and inspect the samples behind a movement alert. Use the [owner card](../companion/quick-reference.html) for controls and [data sources](../docs/DATA.md) for qualified venues and feeds.
 
 | ID | Accepted behavior | Verification |

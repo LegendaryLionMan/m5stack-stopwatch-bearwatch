@@ -10,3 +10,8 @@
 | BEAR-004–006 | Build the setup hotspot page from the owner-card HTML and keep Web Serial and HTTP on the same settings path. Recover explicitly from HTTP 401 and 403. Check complete JSON on setup requests using the existing protocol and nesting limit. | Direct Chromium and hotspot checks documented in [Testing](../03.%20Testing/TESTING.md) |
 
 The next milestone is direct acceptance on the C152. Run the [physical checks](../03.%20Testing/TESTING.md), qualify pending provider routes, then review the [release gate](../05.%20Go-Live/RELEASE.md) with the owner.
+
+## PUB-001 · One release at a time
+
+Use explicit manual preparation to keep public submissions independent from routine releases.
+Revisit persistent activation only if the owner requests it. Preserve the separate hardware and publication decisions.
