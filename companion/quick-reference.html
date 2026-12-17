@@ -37,18 +37,19 @@
 .reference-setup li{margin-bottom:.35em}
 @media(max-width:740px){.screen-guide{grid-template-columns:1fr}.masthead-actions .identity img{width:96px;height:96px}}
 @media(max-width:500px){.reference-details{grid-template-columns:1fr;gap:12px}.masthead-actions .identity p{font-size:.81rem}.masthead-actions button{flex:none}.masthead-actions{gap:8px}}
-@page{size:A4 portrait;margin:11mm}
+@page{size:A4 portrait;margin:10mm}
 @media print{
-  .masthead{display:block!important;border:0;padding:0;margin:0 0 3mm}
-  .title-banner{height:36mm;width:100%;object-fit:contain;object-position:left center}
+  .masthead{display:block!important;border:0;padding:0;margin:0 0 2mm}
+  .masthead h1,.reference h2,.reference-details h3,.reference-setup h3{margin:0}
+  .title-banner{height:24mm;width:100%;object-fit:contain;object-position:left center}
   .reference h2{font-size:15pt}.reference h3{font-size:10pt}
   .reference-intro{margin:1mm 0 2mm;color:#333}
   .screen-guide{grid-template-columns:repeat(3,minmax(0,1fr));gap:2mm}
   .screen-card{background:#fff;border-color:#ccc;padding:2mm;break-inside:avoid}
-  .screen-image{max-width:49mm}
+  .screen-image{max-width:43mm}
   .screen-card h3{margin:0 0 1mm}
-  .screen-pin{print-color-adjust:exact;-webkit-print-color-adjust:exact}
-  .screen-key{margin-top:2mm}.screen-key li{font-size:8pt;margin-bottom:.8mm}
+  .screen-pin{font-size:7pt;box-shadow:0 0 0 1px #080b10;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .screen-key{margin-top:2mm}.screen-key li{font-size:8pt;margin-bottom:.6mm;line-height:1.22}
   .screen-key li::before{color:#134454;border-color:#134454}
   .reference,.reference-details,.reference-setup{font-size:8.5pt;line-height:1.25}
   .reference-details{grid-template-columns:repeat(2,minmax(0,1fr));gap:3mm;margin-top:3mm}
@@ -293,10 +294,10 @@
       <h3 id="screen-02-chart">Chart</h3>
       <div class="screen-image">
         <img src="../tests/golden/02-chart.png" width="468" height="468" alt="Chart screen with numbered callouts explained below">
-        <span class="screen-pin" style="--x:70%;--y:8%" aria-hidden="true">1</span>
+        <span class="screen-pin" style="--x:65%;--y:5%" aria-hidden="true">1</span>
         <span class="screen-pin" style="--x:38%;--y:26%" aria-hidden="true">2</span>
-        <span class="screen-pin" style="--x:90%;--y:17%" aria-hidden="true">3</span>
-        <span class="screen-pin" style="--x:90%;--y:25%" aria-hidden="true">4</span>
+        <span class="screen-pin" style="--x:85%;--y:15%" aria-hidden="true">3</span>
+        <span class="screen-pin" style="--x:92%;--y:26%" aria-hidden="true">4</span>
         <span class="screen-pin" style="--x:87%;--y:55%" aria-hidden="true">5</span>
         <span class="screen-pin" style="--x:72%;--y:14%" aria-hidden="true">6</span>
         <span class="screen-pin" style="--x:79%;--y:90%" aria-hidden="true">7</span>
@@ -316,7 +317,7 @@
       <div class="screen-image">
         <img src="../tests/golden/04-ticker.png" width="468" height="468" alt="Ticker screen with numbered callouts explained below">
         <span class="screen-pin" style="--x:70%;--y:10%" aria-hidden="true">1</span>
-        <span class="screen-pin" style="--x:15%;--y:32%" aria-hidden="true">2</span>
+        <span class="screen-pin" style="--x:12%;--y:30%" aria-hidden="true">2</span>
         <span class="screen-pin" style="--x:24%;--y:38%" aria-hidden="true">3</span>
         <span class="screen-pin" style="--x:84%;--y:31%" aria-hidden="true">4</span>
         <span class="screen-pin" style="--x:70%;--y:85%" aria-hidden="true">5</span>
@@ -333,11 +334,11 @@
       <h3 id="screen-07-alert-replay">Alert Replay</h3>
       <div class="screen-image">
         <img src="../tests/golden/07-alert-replay.png" width="468" height="468" alt="Alert Replay screen with numbered callouts explained below">
-        <span class="screen-pin" style="--x:70%;--y:9%" aria-hidden="true">1</span>
+        <span class="screen-pin" style="--x:61%;--y:6%" aria-hidden="true">1</span>
         <span class="screen-pin" style="--x:88%;--y:22%" aria-hidden="true">2</span>
         <span class="screen-pin" style="--x:87%;--y:55%" aria-hidden="true">3</span>
         <span class="screen-pin" style="--x:50%;--y:34%" aria-hidden="true">4</span>
-        <span class="screen-pin" style="--x:69%;--y:15%" aria-hidden="true">5</span>
+        <span class="screen-pin" style="--x:72%;--y:15%" aria-hidden="true">5</span>
       </div>
       <ol class="screen-key">
         <li><b>Alert and instrument</b> The replay header identifies the symbol whose movement triggered the alert.</li>
