@@ -35,5 +35,6 @@
       "smartwatch"
     ],
     "homepage": "https://legendarylionman.github.io/m5stack-stopwatch-bearwatch/"
-  }
+  },
+  "dial_image": "tests/golden/02-chart.png"
 }

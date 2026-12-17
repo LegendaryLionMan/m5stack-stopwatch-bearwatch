@@ -1,0 +1,67 @@
+{
+  "title": "Bear Watch",
+  "view": "Chart · sample prices",
+  "capture": "tests/golden/02-chart.png",
+  "pins": [
+    [
+      173,
+      53,
+      "Instrument",
+      "The symbol identifies the selected listing. This example shows Apple."
+    ],
+    [
+      58,
+      110,
+      "Daily range",
+      "Max and Min mark the session high and low."
+    ],
+    [
+      80,
+      214,
+      "Price history",
+      "Drag across the line to inspect a price at a specific time.",
+      1
+    ],
+    [
+      139,
+      377,
+      "Time axis",
+      "Use the local time labels to place each point in the session."
+    ],
+    [
+      382,
+      55,
+      "Chart style",
+      "Tap the chart icon to switch between line and candlestick views.",
+      1
+    ],
+    [
+      413,
+      99,
+      "Latest price",
+      "The most recent quote appears here. A dash means unavailable."
+    ],
+    [
+      434,
+      138,
+      "Daily change",
+      "The sign shows the direction of the move since the previous close."
+    ],
+    [
+      335,
+      411,
+      "Quote time",
+      "Compare the clock with the As of time to see how fresh the quote is."
+    ]
+  ],
+  "controls": "Press Left to change views. In Chart, press Right to advance to the next asset. The values shown here are simulator examples.",
+  "renderer": "trend",
+  "goldens": {
+    "qa_screenshots/01_chart.png": "tests/golden/02-chart.png",
+    "qa_screenshots/02_cursor.png": "tests/golden/03-cursor.png",
+    "qa_screenshots/03_ticker.png": "tests/golden/04-ticker.png",
+    "qa_screenshots/04_alert_replay.png": "tests/golden/07-alert-replay.png",
+    "qa_screenshots/05_offline.png": "tests/golden/08-offline.png",
+    "qa_screenshots/06_dim.png": "tests/golden/09-dim.png"
+  }
+}

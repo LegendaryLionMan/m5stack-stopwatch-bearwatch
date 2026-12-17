@@ -31,3 +31,10 @@ At working changes based on `a13b7f2`, the Windows native build, market and setu
 On Windows, `python tools/project.py verify --native-only` passed after fixing PlatformIO selection when duplicate PATH entries were present. The host fixture also passed simulated backup and replacement failures in the shared settings-storage logic. A separate build with `BEAR_WATCH_DAILY_ONLY=0` passed all 30 simulator scenarios. Fresh daily captures passed all ten pixel comparisons after both capture folders were preseeded with stale images. Chromium passed the normal source-page test and the embedded firmware HTML test with no separate image files. See [device results](../docs/TESTING.md#9-december-2026-bug-fix-retest) for physical evidence.
 
 The revised circular face passed all 27 daily-only and 30 multi-range simulator scenarios, including real pointer taps on the chart-style icon and restored range controls. All ten regenerated circular PNGs were inspected at 468 × 468 and checked for transparency. The visual comparison passed against those references. The C152 QA bench then passed the new layout with six chart timing rounds.
+
+## VIS-001 · Visual regression checks
+
+Run `python tools/check_visuals.py` and `python tools/check_owner_card.py --responsive`.
+Inspect the README at normal display size. Verify all controls against firmware before claiming hardware acceptance.
+
+2026-12-17 · VIS-001 on 40ec06f with the proposed guide changes. Windows and Chromium passed six viewport checks from 360 to 1440 px, keyboard printing and one A4 page. The visual audit and documentation check passed. Device behavior remains unverified.

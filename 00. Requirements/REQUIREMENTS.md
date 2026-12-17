@@ -10,3 +10,8 @@ Bear Watch runs on the 468 × 468 M5Stack StopWatch C152. Its core flow is to op
 | BEAR-004 | Configure the watch over Web Serial or setup Wi-Fi. Validate watchlist entries and retain venue identity. Show only the saved state of credentials in readbacks. | Browser transports, firmware QA, and direct connection checks |
 | BEAR-005 | If an active setup Wi-Fi session rejects the code or is no longer authorized, switch to offline preview, clear diagnostics, disable saving and device controls, and let the owner enter the code again. | Chromium setup Wi-Fi mock and physical hotspot acceptance |
 | BEAR-006 | Accept setup requests as one complete JSON object per USB frame or HTTP write. Permit leading and trailing JSON whitespace. Reject incomplete requests, extra JSON values, and other trailing bytes before dispatch. | Native parser regression, firmware builds, and direct USB and hotspot acceptance |
+
+## VIS-001 · Identify the main display
+
+The README and offline owner card must describe the same numbered features from one 468 × 468 capture.
+The legend remains readable on a phone. The owner card prints on one page.
